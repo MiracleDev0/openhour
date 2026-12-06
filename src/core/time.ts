@@ -138,3 +138,8 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", {
 export function formatPlainDate(date: PlainDate): string {
   return dayFormat.format(new Date(`${date}T00:00:00Z`));
 }
+
+/** "2027-01-31" + 1 → "2027-02-01". */
+export function addDays(date: PlainDate, days: number): PlainDate {
+  return Temporal.PlainDate.from(date).add({ days }).toString();
+}
