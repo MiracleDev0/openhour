@@ -43,7 +43,9 @@ export default function DashboardLayout({
           >
             <Suspense
               fallback={
-                <span className="block h-6 w-32 rounded-sm bg-paper/10" />
+                <span className="block h-6 w-32 rounded-sm bg-paper/10">
+                  <span className="sr-only">Dashboard</span>
+                </span>
               }
             >
               <BusinessName />
