@@ -10,6 +10,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // Locally the database may be a remote Neon branch that sleeps when idle;
+  // the first request wakes it, and every query crosses the network.
+  timeout: 90_000,
+  expect: { timeout: 30_000 },
   use: { baseURL, trace: "on-first-retry" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
