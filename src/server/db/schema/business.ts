@@ -6,11 +6,13 @@ import {
   boolean,
   check,
   customType,
+  jsonb,
   date,
   index,
   integer,
   pgTable,
   primaryKey,
+  uniqueIndex,
   smallint,
   text,
   timestamp,
@@ -218,4 +220,114 @@ export const staffInvitation = pgTable(
       .references(() => staff.id, { onDelete: "cascade" }),
   },
   (t) => [index("staff_invitation_staff_id_idx").on(t.staffId)],
+);
+
+/** Someone who has booked. One row per email per business; no account needed. */
+export const customer = pgTable(
+  "customer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: text("business_id")
+      .notNull()
+      .references(() => business.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("customer_business_email_unique").on(
+      t.businessId,
+      sql`lower(${t.email})`,
+    ),
+  ],
+);
+
+export const BOOKING_STATUSES = [
+  "held",
+  "confirmed",
+  "completed",
+  "no_show",
+  "cancelled",
+  "expired",
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/**
+ * An appointment. `blocked` is the time it takes up for the staff member,
+ * buffers included; the `booking_no_overlap` exclusion constraint (added in
+ * the migration, as Drizzle can't express it) stops two held or confirmed
+ * bookings for one person overlapping.
+ */
+export const booking = pgTable(
+  "booking",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: text("business_id")
+      .notNull()
+      .references(() => business.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id, { onDelete: "restrict" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => service.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id, { onDelete: "restrict" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    blocked: tstzrange("blocked").notNull(),
+    status: text("status", { enum: BOOKING_STATUSES }).notNull(),
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    /** Copied from the service when booked, so later price changes don't rewrite history. */
+    priceKobo: integer("price_kobo").notNull(),
+    depositKobo: integer("deposit_kobo").notNull().default(0),
+    /** SHA-256 of the private link token; the token itself is never stored. */
+    manageTokenHash: text("manage_token_hash").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("booking_business_starts_idx").on(t.businessId, t.startsAt),
+    index("booking_staff_starts_idx").on(t.staffId, t.startsAt),
+    index("booking_status_hold_idx").on(t.status, t.holdExpiresAt),
+    uniqueIndex("booking_idempotency_unique").on(
+      t.businessId,
+      t.idempotencyKey,
+    ),
+    uniqueIndex("booking_manage_token_unique").on(t.manageTokenHash),
+    check(
+      "booking_status_check",
+      sql`${t.status} in ('held', 'confirmed', 'completed', 'no_show', 'cancelled', 'expired')`,
+    ),
+    check("booking_times_check", sql`${t.startsAt} < ${t.endsAt}`),
+    check(
+      "booking_money_check",
+      sql`${t.depositKobo} >= 0 and ${t.depositKobo} <= ${t.priceKobo}`,
+    ),
+  ],
+);
+
+/** Append-only history of each booking; powers the booking timeline. */
+export const bookingEvent = pgTable(
+  "booking_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    /** "customer", "staff", "owner" or "system". */
+    actorType: text("actor_type").notNull(),
+    actorId: text("actor_id"),
+    data: jsonb("data"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("booking_event_booking_idx").on(t.bookingId, t.at)],
 );
