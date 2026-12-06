@@ -1,0 +1,97 @@
+import { baseURL } from "@/server/auth";
+import { Button } from "@/ui/button";
+import { CopyButton } from "@/ui/copy-button";
+import { cancelInvite, createInvite, removeAccess } from "../actions";
+import { getStaffAccess } from "../queries";
+import { InviteForm, RemoveAccessButton } from "./invite-form";
+
+/** Whether a staff member can sign in, and the invite controls if not. */
+export async function StaffAccess({
+  person,
+  me,
+  zone,
+}: {
+  person: { id: string; displayName: string; userId: string | null };
+  me: string;
+  zone: string;
+}) {
+  const { account, invite } = await getStaffAccess(person.id, person.userId);
+  const name = person.displayName;
+
+  if (account) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-rule bg-surface px-4 py-3">
+        <p className="min-w-0 text-sm break-words">
+          {person.userId === me ? "You sign" : `${name} signs`} in as{" "}
+          <span className="font-medium">{account.email}</span>
+          {person.userId === me ? " (owner)." : " and sees their own day."}
+        </p>
+        {person.userId !== me ? (
+          <RemoveAccessButton
+            action={removeAccess}
+            staffId={person.id}
+            name={name}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  if (invite) {
+    const link = new URL(`/invite/${invite.token}`, baseURL).toString();
+    const until = new Intl.DateTimeFormat("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: zone,
+    }).format(invite.expiresAt);
+    return (
+      <div className="space-y-6">
+        <div className="rounded-md border border-held/40 bg-held-tint p-4">
+          <p className="text-sm text-held">
+            Invite waiting for{" "}
+            <span className="font-medium">{invite.email}</span>. Send them this
+            link. It works until {until}.
+          </p>
+          <p className="mt-2 font-mono text-sm break-all text-ink">{link}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <CopyButton
+              value={link}
+              label="Copy invite link"
+              variant="primary"
+            />
+            <form action={cancelInvite}>
+              <input type="hidden" name="token" value={invite.token} />
+              <Button type="submit" variant="ghost">
+                Cancel invite
+              </Button>
+            </form>
+          </div>
+        </div>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-ink-2 underline decoration-rule underline-offset-4 hover:text-ink">
+            Wrong email? Make a new link
+          </summary>
+          <div className="mt-4">
+            <InviteForm
+              action={createInvite.bind(null, person.id)}
+              name={name}
+              submitLabel="Make a new link"
+            />
+          </div>
+        </details>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-2">
+        {name} can be booked but can&apos;t sign in. Invite them to see their
+        own schedule. They won&apos;t be able to change prices, hours or
+        settings.
+      </p>
+      <InviteForm action={createInvite.bind(null, person.id)} name={name} />
+    </div>
+  );
+}

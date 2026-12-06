@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Field, Input } from "@/ui/input";
 import { signUp } from "../actions";
 
-export function SignUpForm() {
+/** `children` is a slot inside the form, used for the streamed `next` field. */
+export function SignUpForm({ children }: { children?: ReactNode }) {
   const [state, action, pending] = useActionState(signUp, {});
   const errors = state.fieldErrors ?? {};
 
   return (
     <form action={action} noValidate className="space-y-4">
+      {children}
       <Field label="Your name" error={errors.name}>
         {(p) => (
           <Input

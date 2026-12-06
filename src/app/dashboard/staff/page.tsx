@@ -7,6 +7,7 @@ import {
   PageHeader,
   PageSkeleton,
 } from "@/features/dashboard/components/page-header";
+import { pendingInviteStaffIds } from "@/features/team/queries";
 import { requireOwnerPage } from "@/server/authz";
 import { buttonVariants } from "@/ui/button";
 
@@ -14,9 +15,10 @@ export const metadata: Metadata = { title: "Staff and hours" };
 
 async function Staff() {
   const ctx = await requireOwnerPage();
-  const [team, services] = await Promise.all([
+  const [team, services, invited] = await Promise.all([
     listStaff(ctx.businessId),
     listServices(ctx.businessId),
+    pendingInviteStaffIds(ctx.businessId),
   ]);
   const serviceNames = new Map(services.map((s) => [s.id, s.name]));
 
@@ -48,6 +50,15 @@ async function Staff() {
                   </span>
                   {s.userId === ctx.user.id ? (
                     <span className="text-xs text-ink-2">(you)</span>
+                  ) : null}
+                  {s.userId && s.userId !== ctx.user.id ? (
+                    <span className="inline-flex h-5 items-center rounded-full border border-rule px-2 text-xs text-ink-2">
+                      Signs in
+                    </span>
+                  ) : invited.has(s.id) ? (
+                    <span className="inline-flex h-5 items-center rounded-full border border-dashed border-held/50 bg-held-tint px-2 text-xs text-held">
+                      Invite waiting
+                    </span>
                   ) : null}
                   {!s.active ? (
                     <span className="inline-flex h-5 items-center rounded-full border border-dashed border-ink-3 px-2 text-xs text-ink-2">

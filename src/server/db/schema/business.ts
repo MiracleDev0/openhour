@@ -16,7 +16,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { organization, user } from "./auth";
+import { invitation, organization, user } from "./auth";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -201,4 +201,21 @@ export const timeOff = pgTable(
     index("time_off_staff_id_idx").on(t.staffId),
     index("time_off_period_idx").using("gist", t.period),
   ],
+);
+
+/**
+ * Which staff profile an invitation is for. Better Auth owns the invitation
+ * table, so the link lives here. Accepting the invitation sets staff.user_id.
+ */
+export const staffInvitation = pgTable(
+  "staff_invitation",
+  {
+    invitationId: text("invitation_id")
+      .primaryKey()
+      .references(() => invitation.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("staff_invitation_staff_id_idx").on(t.staffId)],
 );
