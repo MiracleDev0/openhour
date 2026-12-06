@@ -22,9 +22,10 @@ test("an owner can sign up, sign out and sign back in", async ({ page }) => {
   await field(page, "Confirm password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
+  // New owners go straight into business setup.
+  await expect(page).toHaveURL(/\/onboarding$/);
   await expect(
-    page.getByRole("heading", { name: "Hello, Tola." }),
+    page.getByRole("heading", { name: "Tell us about your business" }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -39,7 +40,8 @@ test("an owner can sign up, sign out and sign back in", async ({ page }) => {
 
   await field(page, "Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  // Still no business, so the dashboard sends them back to setup.
+  await expect(page).toHaveURL(/\/onboarding$/);
 });
 
 test("signing up twice with one email explains what to do", async ({
@@ -56,7 +58,7 @@ test("signing up twice with one email explains what to do", async ({
   };
 
   await signUp();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/onboarding$/);
   await page.context().clearCookies();
 
   await signUp();
