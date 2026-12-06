@@ -45,7 +45,7 @@ export function TH({ className, ...props }: ComponentProps<"th">) {
   return (
     <th
       className={cn(
-        "h-9 px-3 text-left align-middle text-xs font-medium text-ink-2",
+        "h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-ink-2",
         className,
       )}
       {...props}
@@ -54,5 +54,10 @@ export function TH({ className, ...props }: ComponentProps<"th">) {
 }
 
 export function TD({ className, ...props }: ComponentProps<"td">) {
-  return <td className={cn("px-3 align-middle", className)} {...props} />;
+  return (
+    <td
+      className={cn("px-3 align-middle whitespace-nowrap", className)}
+      {...props}
+    />
+  );
 }

@@ -19,7 +19,12 @@ export type AuthFormState<T> = {
   formError?: string;
 };
 
-type SignUp = { name: string; email: string; password: string };
+type SignUp = {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+};
 type SignIn = { email: string; password: string };
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
@@ -32,6 +37,7 @@ export async function signUp(
   const parsed = signUpSchema.safeParse({
     ...values,
     password: text(form, "password"),
+    confirmPassword: text(form, "confirmPassword"),
   });
   if (!parsed.success)
     return { values, fieldErrors: fieldErrors(parsed.error) };

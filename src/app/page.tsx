@@ -42,7 +42,7 @@ export default function Home() {
         </nav>
       </header>
 
-      <main className="grid flex-1 items-center gap-12 py-16 md:grid-cols-[1fr_minmax(0,420px)]">
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] items-center gap-10 py-10 sm:py-16 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-12">
         <div className="max-w-md">
           <h1 className="font-display text-display-lg text-ink">
             Booking and payments for people who work by the hour.

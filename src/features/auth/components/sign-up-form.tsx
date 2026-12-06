@@ -51,6 +51,17 @@ export function SignUpForm() {
           />
         )}
       </Field>
+      <Field label="Confirm password" error={errors.confirmPassword}>
+        {(p) => (
+          <Input
+            {...p}
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            required
+          />
+        )}
+      </Field>
 
       {state.formError ? (
         <p

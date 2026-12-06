@@ -6,18 +6,26 @@ const email = z
   .toLowerCase()
   .pipe(z.email("Enter an email address like name@example.com"));
 
-export const signUpSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter your name")
-    .max(80, "Keep your name under 80 characters"),
-  email,
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters")
-    .max(128, "Use 128 characters or fewer"),
-});
+export const signUpSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter your name")
+      .max(80, "Keep your name under 80 characters"),
+    email,
+    password: z
+      .string()
+      .min(8, "Use at least 8 characters")
+      .max(128, "Use 128 characters or fewer"),
+    confirmPassword: z.string().min(1, "Type your password again"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "The passwords don't match. Type the same password in both boxes.",
+  })
+  // Only the fields an account needs leave the form.
+  .transform(({ name, email, password }) => ({ name, email, password }));
 
 export const signInSchema = z.object({
   email,

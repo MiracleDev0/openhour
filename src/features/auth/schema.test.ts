@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors, safeNext, signUpSchema } from "./schema";
 
+const valid = {
+  name: " Tola ",
+  email: " Tola@Example.COM ",
+  password: "longenough",
+  confirmPassword: "longenough",
+};
+
 describe("signUpSchema", () => {
-  it("normalises email and accepts a valid sign-up", () => {
-    const parsed = signUpSchema.parse({
-      name: " Tola ",
-      email: " Tola@Example.COM ",
-      password: "longenough",
-    });
-    expect(parsed).toEqual({
+  it("normalises the input and drops the confirmation", () => {
+    expect(signUpSchema.parse(valid)).toEqual({
       name: "Tola",
       email: "tola@example.com",
       password: "longenough",
@@ -20,6 +22,7 @@ describe("signUpSchema", () => {
       name: "",
       email: "tola",
       password: "short",
+      confirmPassword: "",
     });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -27,6 +30,21 @@ describe("signUpSchema", () => {
         name: "Enter your name",
         email: "Enter an email address like name@example.com",
         password: "Use at least 8 characters",
+        confirmPassword: "Type your password again",
+      });
+    }
+  });
+
+  it("rejects passwords that don't match", () => {
+    const result = signUpSchema.safeParse({
+      ...valid,
+      confirmPassword: "longenough!",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(fieldErrors(result.error)).toEqual({
+        confirmPassword:
+          "The passwords don't match. Type the same password in both boxes.",
       });
     }
   });

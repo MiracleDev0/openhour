@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Next keeps recently visited routes mounted but hidden, so a previous
 // page's form can still be in the DOM. Only match what the user can see.
 const field = (page: Page, label: string) =>
-  page.getByLabel(label).filter({ visible: true });
+  page.getByLabel(label, { exact: true }).filter({ visible: true });
 
 // Needs the app to have a migrated database (CI provides one).
 test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
@@ -19,6 +19,7 @@ test("an owner can sign up, sign out and sign back in", async ({ page }) => {
   await field(page, "Your name").fill("Tola Bakare");
   await field(page, "Email").fill(email);
   await field(page, "Password").fill(password);
+  await field(page, "Confirm password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -50,6 +51,7 @@ test("signing up twice with one email explains what to do", async ({
     await field(page, "Your name").fill("Kemi Adeyemi");
     await field(page, "Email").fill(email);
     await field(page, "Password").fill("longenough123");
+    await field(page, "Confirm password").fill("longenough123");
     await page.getByRole("button", { name: "Create account" }).click();
   };
 
@@ -74,4 +76,23 @@ test("form errors say how to fix the problem", async ({ page }) => {
     page.getByText("Enter an email address like name@example.com"),
   ).toBeVisible();
   await expect(field(page, "Email")).toHaveAttribute("aria-invalid", "true");
+});
+
+test("sign-up catches passwords that don't match", async ({ page }) => {
+  await page.goto("/sign-up");
+  await field(page, "Your name").fill("Ngozi Eze");
+  await field(page, "Email").fill(uniqueEmail("mismatch"));
+  await field(page, "Password").fill("longenough123");
+  await field(page, "Confirm password").fill("longenough124");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(
+    page.getByText(
+      "The passwords don't match. Type the same password in both boxes.",
+    ),
+  ).toBeVisible();
+  await expect(field(page, "Confirm password")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page).toHaveURL(/\/sign-up$/);
 });
