@@ -64,7 +64,8 @@ export async function signUp(
     };
   }
 
-  redirect("/onboarding");
+  // Invited staff come back to their invite; new owners set up their business.
+  redirect(safeNext(form.get("next"), "/onboarding"));
 }
 
 export async function signIn(
@@ -99,7 +100,13 @@ export async function signIn(
   redirect(safeNext(form.get("next")));
 }
 
-export async function signOut() {
+/** Optional `next` field: where to go after signing back in. */
+export async function signOut(form?: FormData) {
   await auth.api.signOut({ headers: await headers() });
-  redirect("/sign-in");
+  const next = form?.get("next");
+  redirect(
+    typeof next === "string" && safeNext(next) === next
+      ? `/sign-in?next=${encodeURIComponent(next)}`
+      : "/sign-in",
+  );
 }
