@@ -1,0 +1,408 @@
+"use server";
+
+// Owner-only changes made from the dashboard's setup screens. Every action
+// checks the owner's session first, and every id that comes from the page is
+// checked against their business before anything is written.
+import { and, eq, inArray } from "drizzle-orm";
+import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
+import { defaultWeeklyHours, isOpenAnyDay, toRules } from "@/core/hours";
+import { todayIn, wholeDaysToPeriod } from "@/core/time";
+import { fieldErrors, formText, type FormState } from "@/lib/form";
+import { requireOwner } from "@/server/authz";
+import { db } from "@/server/db";
+import {
+  availabilityRule,
+  business,
+  organization,
+  service,
+  staff,
+  staffService,
+  timeOff,
+} from "@/server/db/schema";
+import { businessTag, getBusinessSummary, isUuid } from "./queries";
+import {
+  businessProfileSchema,
+  policiesSchema,
+  serviceEditorSchema,
+  staffSchema,
+  timeOffSchema,
+  weeklyHoursSchema,
+} from "./schema";
+
+const SAVE_FAILED = "We couldn't save that just now. Try again in a minute.";
+
+/** The ids, of those given, that belong to this business's staff. */
+async function ownStaffIds(businessId: string, ids: string[]) {
+  const valid = ids.filter(isUuid);
+  if (!valid.length) return [];
+  const rows = await db
+    .select({ id: staff.id })
+    .from(staff)
+    .where(and(eq(staff.businessId, businessId), inArray(staff.id, valid)));
+  return rows.map((r) => r.id);
+}
+
+async function ownServiceIds(businessId: string, ids: string[]) {
+  const valid = ids.filter(isUuid);
+  if (!valid.length) return [];
+  const rows = await db
+    .select({ id: service.id })
+    .from(service)
+    .where(and(eq(service.businessId, businessId), inArray(service.id, valid)));
+  return rows.map((r) => r.id);
+}
+
+async function ownsStaff(businessId: string, staffId: string) {
+  return (await ownStaffIds(businessId, [staffId])).length === 1;
+}
+
+// ── Services ────────────────────────────────────────────────────────────────
+
+type ServiceValues = {
+  name: string;
+  description: string;
+  durationMin: string;
+  priceKobo: string;
+  depositKobo: string;
+  bufferBeforeMin: string;
+  bufferAfterMin: string;
+  active: string;
+  staffIds: string;
+};
+
+/** Creates a service (serviceId null) or updates one, then returns to the list. */
+export async function saveService(
+  serviceId: string | null,
+  _: FormState<ServiceValues>,
+  form: FormData,
+): Promise<FormState<ServiceValues>> {
+  const ctx = await requireOwner();
+  const values: ServiceValues = {
+    name: formText(form, "name"),
+    description: formText(form, "description"),
+    durationMin: formText(form, "durationMin"),
+    priceKobo: formText(form, "priceKobo"),
+    depositKobo: formText(form, "depositKobo"),
+    bufferBeforeMin: formText(form, "bufferBeforeMin"),
+    bufferAfterMin: formText(form, "bufferAfterMin"),
+    active: formText(form, "active"),
+    staffIds: form.getAll("staffIds").map(String).join(","),
+  };
+  const parsed = serviceEditorSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+  const { staffIds, ...fields } = parsed.data;
+  const team = await ownStaffIds(ctx.businessId, staffIds);
+
+  try {
+    const found = await db.transaction(async (tx) => {
+      let id = serviceId;
+      if (id === null) {
+        const [created] = await tx
+          .insert(service)
+          .values({ ...fields, businessId: ctx.businessId })
+          .returning({ id: service.id });
+        id = created.id;
+      } else {
+        if (!isUuid(id)) return false;
+        const updated = await tx
+          .update(service)
+          .set(fields)
+          .where(
+            and(eq(service.id, id), eq(service.businessId, ctx.businessId)),
+          )
+          .returning({ id: service.id });
+        if (!updated.length) return false;
+        await tx.delete(staffService).where(eq(staffService.serviceId, id));
+      }
+      if (team.length) {
+        await tx
+          .insert(staffService)
+          .values(team.map((staffId) => ({ staffId, serviceId: id })));
+      }
+      return true;
+    });
+    if (!found) return { values, formError: "That service no longer exists." };
+  } catch (error) {
+    console.error("save service failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  redirect("/dashboard/services");
+}
+
+// ── Staff ───────────────────────────────────────────────────────────────────
+
+type StaffValues = { displayName: string; active: string; serviceIds: string };
+
+function staffValues(form: FormData): StaffValues {
+  return {
+    displayName: formText(form, "displayName"),
+    active: formText(form, "active"),
+    serviceIds: form.getAll("serviceIds").map(String).join(","),
+  };
+}
+
+/** Adds someone to the team, working the business's usual hours to start with. */
+export async function createStaff(
+  _: FormState<StaffValues>,
+  form: FormData,
+): Promise<FormState<StaffValues>> {
+  const ctx = await requireOwner();
+  const values = { ...staffValues(form), active: "on" };
+  const parsed = staffSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+
+  const [services, summary] = await Promise.all([
+    ownServiceIds(ctx.businessId, parsed.data.serviceIds),
+    getBusinessSummary(ctx.businessId),
+  ]);
+  const hours = isOpenAnyDay(summary.openingHours)
+    ? summary.openingHours
+    : defaultWeeklyHours();
+
+  let id: string;
+  try {
+    id = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(staff)
+        .values({
+          businessId: ctx.businessId,
+          displayName: parsed.data.displayName,
+          position: summary.staff.length,
+        })
+        .returning({ id: staff.id });
+      await tx
+        .insert(availabilityRule)
+        .values(toRules(hours).map((r) => ({ ...r, staffId: created.id })));
+      if (services.length) {
+        await tx
+          .insert(staffService)
+          .values(
+            services.map((serviceId) => ({ staffId: created.id, serviceId })),
+          );
+      }
+      return created.id;
+    });
+  } catch (error) {
+    console.error("create staff failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  redirect(`/dashboard/staff/${id}`);
+}
+
+export async function updateStaff(
+  staffId: string,
+  _: FormState<StaffValues>,
+  form: FormData,
+): Promise<FormState<StaffValues>> {
+  const ctx = await requireOwner();
+  const values = staffValues(form);
+  const parsed = staffSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+  if (!(await ownsStaff(ctx.businessId, staffId)))
+    return { values, formError: "That person is no longer on your team." };
+  const services = await ownServiceIds(ctx.businessId, parsed.data.serviceIds);
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(staff)
+        .set({
+          displayName: parsed.data.displayName,
+          active: parsed.data.active,
+        })
+        .where(eq(staff.id, staffId));
+      await tx.delete(staffService).where(eq(staffService.staffId, staffId));
+      if (services.length) {
+        await tx
+          .insert(staffService)
+          .values(services.map((serviceId) => ({ staffId, serviceId })));
+      }
+    });
+  } catch (error) {
+    console.error("update staff failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  return { values, saved: true };
+}
+
+/** Replaces one staff member's weekly hours. */
+export async function saveStaffHours(
+  staffId: string,
+  _: FormState<{ hours: string }>,
+  form: FormData,
+): Promise<FormState<{ hours: string }>> {
+  const ctx = await requireOwner();
+  const parsed = weeklyHoursSchema.safeParse(formText(form, "hours"));
+  if (!parsed.success) {
+    return { formError: parsed.error.issues.map((i) => i.message).join(" ") };
+  }
+  if (!(await ownsStaff(ctx.businessId, staffId)))
+    return { formError: "That person is no longer on your team." };
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(availabilityRule)
+        .where(eq(availabilityRule.staffId, staffId));
+      await tx
+        .insert(availabilityRule)
+        .values(toRules(parsed.data).map((r) => ({ ...r, staffId })));
+    });
+  } catch (error) {
+    console.error("save hours failed", error);
+    return { formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  return { saved: true };
+}
+
+// ── Time off ────────────────────────────────────────────────────────────────
+
+type TimeOffValues = { from: string; to: string; reason: string };
+
+export async function addTimeOff(
+  staffId: string,
+  _: FormState<TimeOffValues>,
+  form: FormData,
+): Promise<FormState<TimeOffValues>> {
+  const ctx = await requireOwner();
+  const values = {
+    from: formText(form, "from"),
+    // One day off is the common case, so an empty "to" means the same day.
+    to: formText(form, "to") || formText(form, "from"),
+    reason: formText(form, "reason"),
+  };
+  const [settings] = await db
+    .select({ timezone: business.timezone })
+    .from(business)
+    .where(eq(business.id, ctx.businessId));
+  const zone = settings?.timezone ?? "Africa/Lagos";
+  const parsed = timeOffSchema(todayIn(zone)).safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+  if (!(await ownsStaff(ctx.businessId, staffId)))
+    return { values, formError: "That person is no longer on your team." };
+
+  try {
+    await db.insert(timeOff).values({
+      staffId,
+      period: wholeDaysToPeriod(parsed.data.from, parsed.data.to, zone),
+      reason: parsed.data.reason,
+    });
+  } catch (error) {
+    console.error("add time off failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  return { saved: true };
+}
+
+/** Form action for a time-off row's Remove button. */
+export async function removeTimeOff(form: FormData): Promise<void> {
+  const ctx = await requireOwner();
+  const id = formText(form, "id");
+  if (!isUuid(id)) return;
+  const owned = db
+    .select({ id: staff.id })
+    .from(staff)
+    .where(eq(staff.businessId, ctx.businessId));
+  await db
+    .delete(timeOff)
+    .where(and(eq(timeOff.id, id), inArray(timeOff.staffId, owned)));
+  updateTag(businessTag(ctx.businessId));
+}
+
+// ── Settings ────────────────────────────────────────────────────────────────
+
+type ProfileValues = {
+  name: string;
+  timezone: string;
+  phone: string;
+  address: string;
+  about: string;
+};
+
+export async function saveBusinessProfile(
+  _: FormState<ProfileValues>,
+  form: FormData,
+): Promise<FormState<ProfileValues>> {
+  const ctx = await requireOwner();
+  const values = {
+    name: formText(form, "name"),
+    timezone: formText(form, "timezone"),
+    phone: formText(form, "phone"),
+    address: formText(form, "address"),
+    about: formText(form, "about"),
+  };
+  const parsed = businessProfileSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+  const { name, ...details } = parsed.data;
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(organization)
+        .set({ name })
+        .where(eq(organization.id, ctx.businessId));
+      await tx
+        .update(business)
+        .set(details)
+        .where(eq(business.id, ctx.businessId));
+    });
+  } catch (error) {
+    console.error("save profile failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  return { values, saved: true };
+}
+
+type PolicyValues = {
+  minNoticeMin: string;
+  maxAdvanceDays: string;
+  cancelWindowHours: string;
+  slotIntervalMin: string;
+};
+
+export async function savePolicies(
+  _: FormState<PolicyValues>,
+  form: FormData,
+): Promise<FormState<PolicyValues>> {
+  const ctx = await requireOwner();
+  const values = {
+    minNoticeMin: formText(form, "minNoticeMin"),
+    maxAdvanceDays: formText(form, "maxAdvanceDays"),
+    cancelWindowHours: formText(form, "cancelWindowHours"),
+    slotIntervalMin: formText(form, "slotIntervalMin"),
+  };
+  const parsed = policiesSchema.safeParse(values);
+  if (!parsed.success)
+    return { values, fieldErrors: fieldErrors(parsed.error) };
+
+  try {
+    await db
+      .update(business)
+      .set(parsed.data)
+      .where(eq(business.id, ctx.businessId));
+  } catch (error) {
+    console.error("save policies failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  updateTag(businessTag(ctx.businessId));
+  return { values, saved: true };
+}

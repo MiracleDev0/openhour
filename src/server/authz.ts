@@ -88,3 +88,10 @@ export async function requireOwner(): Promise<BusinessContext> {
   if (ctx.role !== "owner") throw new NotAllowedError();
   return ctx;
 }
+
+/** For owner-only pages: staff are sent back to the dashboard. */
+export async function requireOwnerPage(): Promise<BusinessContext> {
+  const ctx = await requireBusiness();
+  if (ctx.role !== "owner") redirect("/dashboard");
+  return ctx;
+}

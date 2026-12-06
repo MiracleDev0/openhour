@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatPlainDate,
   formatTime,
   instantToWallClock,
   isValidTimeZone,
   parseTime,
+  periodToWholeDays,
   todayIn,
   wallClockToInstant,
   weekdayOf,
@@ -161,5 +163,37 @@ describe("helpers", () => {
   it("validates IANA zones", () => {
     expect(isValidTimeZone("Africa/Lagos")).toBe(true);
     expect(isValidTimeZone("Mars/Olympus")).toBe(false);
+  });
+});
+
+describe("periodToWholeDays", () => {
+  it("reverses wholeDaysToPeriod, across a clock change", () => {
+    const period = wholeDaysToPeriod(
+      "2026-03-28",
+      "2026-03-30",
+      "Europe/London",
+    );
+    expect(periodToWholeDays(period, "Europe/London")).toEqual({
+      from: "2026-03-28",
+      to: "2026-03-30",
+    });
+  });
+
+  it("handles a single day", () => {
+    const period = wholeDaysToPeriod(
+      "2027-01-12",
+      "2027-01-12",
+      "Africa/Lagos",
+    );
+    expect(periodToWholeDays(period, "Africa/Lagos")).toEqual({
+      from: "2027-01-12",
+      to: "2027-01-12",
+    });
+  });
+});
+
+describe("formatPlainDate", () => {
+  it("names the weekday without shifting the date", () => {
+    expect(formatPlainDate("2027-01-12")).toBe("Tue 12 Jan");
   });
 });

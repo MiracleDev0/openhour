@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { fromRules, unionHours, type WeeklyHours } from "@/core/hours";
 import { db } from "@/server/db";
@@ -9,6 +9,8 @@ import {
   organization,
   service,
   staff,
+  staffService,
+  timeOff,
 } from "@/server/db/schema";
 
 /** Cache tag for everything shown about one business on public pages. */
@@ -92,6 +94,7 @@ export async function getBusinessSummary(businessId: string) {
     .select({
       id: service.id,
       name: service.name,
+      description: service.description,
       durationMin: service.durationMin,
       priceKobo: service.priceKobo,
       depositKobo: service.depositKobo,
@@ -137,4 +140,142 @@ export async function getPublicBusiness(slug: string) {
     services: summary.services,
     openingHours: summary.openingHours,
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Ids from URLs are untrusted; a malformed one would be a database error. */
+export const isUuid = (id: string) => UUID.test(id);
+
+/** Every service, hidden ones too, with who offers it. For the services screen. */
+export async function listServices(businessId: string) {
+  const rows = await db
+    .select()
+    .from(service)
+    .where(eq(service.businessId, businessId))
+    .orderBy(
+      desc(service.active),
+      asc(service.position),
+      asc(service.createdAt),
+    );
+  const links = rows.length
+    ? await db
+        .select()
+        .from(staffService)
+        .where(
+          inArray(
+            staffService.serviceId,
+            rows.map((r) => r.id),
+          ),
+        )
+    : [];
+  return rows.map((r) => ({
+    ...r,
+    staffIds: links.filter((l) => l.serviceId === r.id).map((l) => l.staffId),
+  }));
+}
+
+/** One service, only if it belongs to the business. */
+export async function getService(businessId: string, serviceId: string) {
+  if (!isUuid(serviceId)) return null;
+  const [row] = await db
+    .select()
+    .from(service)
+    .where(and(eq(service.businessId, businessId), eq(service.id, serviceId)));
+  if (!row) return null;
+  const links = await db
+    .select({ staffId: staffService.staffId })
+    .from(staffService)
+    .where(eq(staffService.serviceId, serviceId));
+  return { ...row, staffIds: links.map((l) => l.staffId) };
+}
+
+/** Everyone on the team, with hours and what they offer. For the staff screen. */
+export async function listStaff(businessId: string) {
+  const rows = await db
+    .select()
+    .from(staff)
+    .where(eq(staff.businessId, businessId))
+    .orderBy(desc(staff.active), asc(staff.position), asc(staff.createdAt));
+  const ids = rows.map((r) => r.id);
+  const [hours, links, upcoming] = await Promise.all([
+    hoursByStaff(ids),
+    ids.length
+      ? db.select().from(staffService).where(inArray(staffService.staffId, ids))
+      : Promise.resolve([]),
+    ids.length
+      ? db
+          .select({ staffId: timeOff.staffId })
+          .from(timeOff)
+          .where(
+            and(
+              inArray(timeOff.staffId, ids),
+              sql`upper(${timeOff.period}) > now()`,
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  return rows.map((r) => ({
+    ...r,
+    hours: hours.get(r.id)!,
+    serviceIds: links.filter((l) => l.staffId === r.id).map((l) => l.serviceId),
+    upcomingTimeOff: upcoming.filter((t) => t.staffId === r.id).length,
+  }));
+}
+
+/** One staff member with hours, services and time off that hasn't ended. */
+export async function getStaffMember(businessId: string, staffId: string) {
+  if (!isUuid(staffId)) return null;
+  const [row] = await db
+    .select()
+    .from(staff)
+    .where(and(eq(staff.businessId, businessId), eq(staff.id, staffId)));
+  if (!row) return null;
+  const [hours, links, off] = await Promise.all([
+    getStaffHours(staffId),
+    db
+      .select({ serviceId: staffService.serviceId })
+      .from(staffService)
+      .where(eq(staffService.staffId, staffId)),
+    db
+      .select({
+        id: timeOff.id,
+        period: timeOff.period,
+        reason: timeOff.reason,
+      })
+      .from(timeOff)
+      .where(
+        and(
+          eq(timeOff.staffId, staffId),
+          sql`upper(${timeOff.period}) > now()`,
+        ),
+      )
+      .orderBy(sql`lower(${timeOff.period})`),
+  ]);
+  return {
+    ...row,
+    hours,
+    serviceIds: links.map((l) => l.serviceId),
+    timeOff: off,
+  };
+}
+
+/** Name, contact details and booking rules, for the settings screen. */
+export async function getBusinessSettings(businessId: string) {
+  const [row] = await db
+    .select({
+      name: organization.name,
+      slug: organization.slug,
+      timezone: business.timezone,
+      phone: business.phone,
+      address: business.address,
+      about: business.about,
+      slotIntervalMin: business.slotIntervalMin,
+      minNoticeMin: business.minNoticeMin,
+      maxAdvanceDays: business.maxAdvanceDays,
+      cancelWindowHours: business.cancelWindowHours,
+    })
+    .from(business)
+    .innerJoin(organization, eq(organization.id, business.id))
+    .where(eq(business.id, businessId));
+  return row ?? null;
 }
