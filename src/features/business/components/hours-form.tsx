@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
+import type { FormState } from "@/lib/form";
 import {
   validateWeeklyHours,
   WEEKDAY_NAMES,
@@ -14,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { FormError } from "@/ui/form-error";
 import { controlClass } from "@/ui/input";
-import { saveOwnerHours } from "../actions";
+import { SavedNote } from "@/ui/saved-note";
 
 const MAX_RANGES = 2;
 
@@ -25,19 +26,24 @@ const fromInput = (value: string, isEnd: boolean) => {
   return m === 0 && isEnd ? 1440 : m;
 };
 
+type HoursAction = (
+  state: FormState<{ hours: string }>,
+  form: FormData,
+) => Promise<FormState<{ hours: string }>>;
+
 type HoursFormProps = {
   initial: WeeklyHours;
-  /** Where to go after saving. */
-  next: "onboarding" | "dashboard";
+  /** Saves the hours; onboarding's version moves on to the next step. */
+  action: HoursAction;
   submitLabel?: string;
 };
 
 export function HoursForm({
   initial,
-  next,
+  action: save,
   submitLabel = "Continue",
 }: HoursFormProps) {
-  const [state, action, pending] = useActionState(saveOwnerHours, {});
+  const [state, action, pending] = useActionState(save, {});
   const [hours, setHours] = useState<WeeklyHours>(initial);
   const problems = validateWeeklyHours(hours);
   const nothingOpen = WEEKDAYS.every((d) => hours[d].length === 0);
@@ -48,7 +54,6 @@ export function HoursForm({
   return (
     <form action={action} className="space-y-6">
       <input type="hidden" name="hours" value={JSON.stringify(hours)} />
-      <input type="hidden" name="next" value={next} />
 
       <fieldset>
         <legend className="sr-only">Weekly opening hours</legend>
@@ -72,15 +77,18 @@ export function HoursForm({
       ) : null}
       <FormError message={state.formError} />
 
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full sm:w-auto"
-        disabled={pending || problems.length > 0 || nothingOpen}
-        aria-busy={pending}
-      >
-        {pending ? "Saving…" : submitLabel}
-      </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full sm:w-auto"
+          disabled={pending || problems.length > 0 || nothingOpen}
+          aria-busy={pending}
+        >
+          {pending ? "Saving…" : submitLabel}
+        </Button>
+        <SavedNote show={!!state.saved && !pending} />
+      </div>
     </form>
   );
 }
@@ -133,7 +141,7 @@ function DayRow({
                 aria-label={`${name} opens${ranges.length > 1 ? ` (${i + 1})` : ""}`}
                 value={toInput(r.start)}
                 onChange={(e) => update(i, "start", e.target.value)}
-                className={cn(controlClass, "w-32 tabular")}
+                className={cn(controlClass, "w-28 tabular sm:w-32")}
                 aria-invalid={problem ? true : undefined}
               />
               <span aria-hidden className="text-ink-2">
@@ -145,7 +153,7 @@ function DayRow({
                 aria-label={`${name} closes${ranges.length > 1 ? ` (${i + 1})` : ""}`}
                 value={toInput(r.end)}
                 onChange={(e) => update(i, "end", e.target.value)}
-                className={cn(controlClass, "w-32 tabular")}
+                className={cn(controlClass, "w-28 tabular sm:w-32")}
                 aria-invalid={problem ? true : undefined}
               />
               {ranges.length > 1 ? (

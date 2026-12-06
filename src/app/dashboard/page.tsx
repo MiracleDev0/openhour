@@ -7,18 +7,13 @@ import {
   getBusinessSummary,
   nextOnboardingStep,
 } from "@/features/business/queries";
+import { durationShort } from "@/features/business/components/duration";
 import { baseURL } from "@/server/auth";
 import { requireBusiness } from "@/server/authz";
 import { buttonVariants } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 
 export const metadata: Metadata = { title: "Today" };
-
-function durationText(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m} min`;
-}
 
 async function Today() {
   const ctx = await requireBusiness();
@@ -96,7 +91,7 @@ async function Today() {
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{s.name}</span>
                     <span className="text-xs text-ink-2">
-                      {durationText(s.durationMin)}
+                      {durationShort(s.durationMin)}
                       {s.depositKobo
                         ? ` · ${formatNaira(s.depositKobo)} deposit`
                         : ""}

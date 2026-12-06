@@ -3,7 +3,9 @@ import { signOut } from "@/features/auth/actions";
 import { Button } from "@/ui/button";
 import { Wordmark } from "@/ui/wordmark";
 
-export const metadata: Metadata = { title: "Set up your business" };
+export const metadata: Metadata = {
+  title: { default: "Set up your business", template: "%s · OpenHour" },
+};
 
 export default function OnboardingLayout({
   children,

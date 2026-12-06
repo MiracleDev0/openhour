@@ -7,7 +7,29 @@ import {
 } from "@/features/dashboard/components/nav";
 import { requireBusiness } from "@/server/authz";
 
-const NAV: NavItem[] = [{ href: "/dashboard", label: "Today" }];
+const TODAY: NavItem = { href: "/dashboard", label: "Today" };
+const OWNER_NAV: NavItem[] = [
+  TODAY,
+  { href: "/dashboard/services", label: "Services" },
+  { href: "/dashboard/staff", label: "Staff and hours" },
+  { href: "/dashboard/settings", label: "Settings" },
+];
+
+function NavSkeleton() {
+  return (
+    <div aria-hidden className="flex gap-1 lg:flex-col">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-9 w-24 rounded-sm bg-paper/10 lg:w-full" />
+      ))}
+    </div>
+  );
+}
+
+/** Staff only see their day; setup screens are the owner's. */
+async function Nav() {
+  const ctx = await requireBusiness();
+  return <DashboardNav items={ctx.role === "owner" ? OWNER_NAV : [TODAY]} />;
+}
 
 async function BusinessName() {
   const ctx = await requireBusiness();
@@ -61,7 +83,9 @@ export default function DashboardLayout({
           </form>
         </div>
         <div className="overflow-x-auto border-t border-paper/10 px-2 py-2 lg:mt-6 lg:flex-1 lg:border-0 lg:px-2">
-          <DashboardNav items={NAV} />
+          <Suspense fallback={<NavSkeleton />}>
+            <Nav />
+          </Suspense>
         </div>
         <div className="hidden border-t border-paper/10 px-4 py-4 lg:block">
           <Suspense fallback={null}>

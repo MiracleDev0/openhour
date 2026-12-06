@@ -1,0 +1,159 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { formatPlainDate, periodToWholeDays, todayIn } from "@/core/time";
+import { HoursForm } from "@/features/business/components/hours-form";
+import { StaffForm } from "@/features/business/components/staff-form";
+import { TimeOffForm } from "@/features/business/components/time-off";
+import {
+  getBusinessSettings,
+  getStaffMember,
+  listServices,
+} from "@/features/business/queries";
+import {
+  addTimeOff,
+  removeTimeOff,
+  saveStaffHours,
+  updateStaff,
+} from "@/features/business/setup-actions";
+import {
+  PageHeader,
+  PageSkeleton,
+} from "@/features/dashboard/components/page-header";
+import { requireOwnerPage } from "@/server/authz";
+import { Button } from "@/ui/button";
+
+export const metadata: Metadata = { title: "Staff member" };
+
+function Section({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="border-t border-rule pt-6 first:border-t-0 first:pt-0"
+    >
+      <h2 id={id} className="font-display text-xl">
+        {title}
+      </h2>
+      {description ? (
+        <p className="mt-1 text-sm text-ink-2">{description}</p>
+      ) : null}
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+async function StaffMember({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireOwnerPage();
+  const { id } = await params;
+  const [person, services, settings] = await Promise.all([
+    getStaffMember(ctx.businessId, id),
+    listServices(ctx.businessId),
+    getBusinessSettings(ctx.businessId),
+  ]);
+  if (!person || !settings) notFound();
+  const zone = settings.timezone;
+
+  return (
+    <>
+      <PageHeader
+        title={person.displayName}
+        description={person.userId === ctx.user.id ? "This is you." : undefined}
+        back={{ href: "/dashboard/staff", label: "Staff and hours" }}
+      />
+      <div className="space-y-10">
+        <Section id="details-title" title="Details">
+          <StaffForm
+            mode="edit"
+            action={updateStaff.bind(null, person.id)}
+            services={services}
+            initial={person}
+          />
+        </Section>
+
+        <Section
+          id="hours-title"
+          title="Weekly hours"
+          description={`When ${person.displayName} can be booked. Times in ${zone.replaceAll("_", " ")}.`}
+        >
+          <HoursForm
+            initial={person.hours}
+            action={saveStaffHours.bind(null, person.id)}
+            submitLabel="Save hours"
+          />
+        </Section>
+
+        <Section
+          id="time-off-title"
+          title="Time off"
+          description="Holidays and days away. Customers can't book these days."
+        >
+          {person.timeOff.length ? (
+            <ul className="mb-6 divide-y divide-rule-2 rounded-md border border-rule bg-surface">
+              {person.timeOff.map((t) => {
+                const { from, to } = periodToWholeDays(t.period, zone);
+                const days =
+                  from === to
+                    ? formatPlainDate(from)
+                    : `${formatPlainDate(from)} – ${formatPlainDate(to)}`;
+                return (
+                  <li
+                    key={t.id}
+                    className="flex items-center justify-between gap-4 px-4 py-2"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm tabular">{days}</span>
+                      {t.reason ? (
+                        <span className="block text-xs break-words text-ink-2">
+                          {t.reason}
+                        </span>
+                      ) : null}
+                    </span>
+                    <form action={removeTimeOff}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove time off ${days}`}
+                      >
+                        Remove
+                      </Button>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mb-6 text-sm text-ink-2">No time off booked.</p>
+          )}
+          <TimeOffForm
+            action={addTimeOff.bind(null, person.id)}
+            today={todayIn(zone)}
+          />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+export default function StaffMemberPage({
+  params,
+}: PageProps<"/dashboard/staff/[id]">) {
+  return (
+    <div className="max-w-3xl">
+      <Suspense fallback={<PageSkeleton />}>
+        <StaffMember params={params} />
+      </Suspense>
+    </div>
+  );
+}
