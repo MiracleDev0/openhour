@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   formatPlainDate,
   formatTime,
   instantToWallClock,
@@ -195,5 +196,13 @@ describe("periodToWholeDays", () => {
 describe("formatPlainDate", () => {
   it("names the weekday without shifting the date", () => {
     expect(formatPlainDate("2027-01-12")).toBe("Tue 12 Jan");
+  });
+});
+
+describe("addDays", () => {
+  it("crosses months and years", () => {
+    expect(addDays("2027-01-31", 1)).toBe("2027-02-01");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
   });
 });
