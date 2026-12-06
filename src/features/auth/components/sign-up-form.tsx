@@ -1,0 +1,81 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { Button } from "@/ui/button";
+import { Field, Input } from "@/ui/input";
+import { signUp } from "../actions";
+
+export function SignUpForm() {
+  const [state, action, pending] = useActionState(signUp, {});
+  const errors = state.fieldErrors ?? {};
+
+  return (
+    <form action={action} noValidate className="space-y-4">
+      <Field label="Your name" error={errors.name}>
+        {(p) => (
+          <Input
+            {...p}
+            name="name"
+            autoComplete="name"
+            defaultValue={state.values?.name}
+            required
+          />
+        )}
+      </Field>
+      <Field label="Email" error={errors.email}>
+        {(p) => (
+          <Input
+            {...p}
+            name="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            defaultValue={state.values?.email}
+            required
+          />
+        )}
+      </Field>
+      <Field
+        label="Password"
+        error={errors.password}
+        hint="At least 8 characters."
+      >
+        {(p) => (
+          <Input
+            {...p}
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+          />
+        )}
+      </Field>
+
+      {state.formError ? (
+        <p
+          role="alert"
+          className="rounded-sm border border-clay/30 bg-clay-tint px-3 py-2 text-sm text-clay"
+        >
+          {state.formError}
+        </p>
+      ) : null}
+
+      <Button
+        type="submit"
+        className="w-full"
+        size="lg"
+        disabled={pending}
+        aria-busy={pending}
+      >
+        {pending ? "Creating your account…" : "Create account"}
+      </Button>
+      <p className="text-center text-sm text-ink-2">
+        Already have an account?{" "}
+        <Link href="/sign-in" className="text-ink underline underline-offset-4">
+          Sign in
+        </Link>
+      </p>
+    </form>
+  );
+}
