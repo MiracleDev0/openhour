@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { signOut } from "@/features/auth/actions";
+import { Button } from "@/ui/button";
+import { Wordmark } from "@/ui/wordmark";
+
+export const metadata: Metadata = { title: "Set up your business" };
+
+export default function OnboardingLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mx-auto min-h-dvh max-w-2xl px-4 pb-16 sm:px-6">
+      <header className="flex h-16 items-center justify-between border-b border-rule">
+        <Wordmark />
+        <form action={signOut}>
+          <Button type="submit" variant="ghost" size="sm">
+            Sign out
+          </Button>
+        </form>
+      </header>
+      <main className="pt-8 sm:pt-12">{children}</main>
+    </div>
+  );
+}
