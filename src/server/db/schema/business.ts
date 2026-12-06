@@ -1,0 +1,204 @@
+// OpenHour's own tables. Every business-owned row carries business_id.
+// Money is whole kobo; instants are timestamptz in UTC; opening hours are
+// wall-clock minutes in the business's time zone.
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  customType,
+  date,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { organization, user } from "./auth";
+
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/** A half-open [start, end) range of instants, stored as tstzrange. */
+export type Period = { start: Date; end: Date };
+
+export const tstzrange = customType<{ data: Period; driverData: string }>({
+  dataType: () => "tstzrange",
+  toDriver: ({ start, end }) => `[${start.toISOString()},${end.toISOString()})`,
+  fromDriver: (value) => {
+    const match = /^[[(]"?([^",]+)"?,"?([^")]+)"?[\])]$/.exec(value);
+    if (!match) throw new Error(`Unexpected tstzrange value: ${value}`);
+    return { start: new Date(match[1]), end: new Date(match[2]) };
+  },
+});
+
+/** Settings for one business. Shares its id with the Better Auth organization. */
+export const business = pgTable(
+  "business",
+  {
+    id: text("id")
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** IANA zone, e.g. Africa/Lagos. Opening hours are read in this zone. */
+    timezone: text("timezone").notNull().default("Africa/Lagos"),
+    currency: text("currency").notNull().default("NGN"),
+    about: text("about"),
+    address: text("address"),
+    phone: text("phone"),
+    /** Gap between offered start times. */
+    slotIntervalMin: smallint("slot_interval_min").notNull().default(15),
+    /** How soon a customer can book, e.g. 120 = at least 2 hours ahead. */
+    minNoticeMin: integer("min_notice_min").notNull().default(120),
+    /** How far ahead a customer can book. */
+    maxAdvanceDays: smallint("max_advance_days").notNull().default(60),
+    /** Free cancellation up to this many hours before. */
+    cancelWindowHours: smallint("cancel_window_hours").notNull().default(24),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "business_slot_interval_check",
+      sql`${t.slotIntervalMin} in (5, 10, 15, 20, 30, 60)`,
+    ),
+    check(
+      "business_min_notice_check",
+      sql`${t.minNoticeMin} between 0 and 10080`,
+    ),
+    check(
+      "business_max_advance_check",
+      sql`${t.maxAdvanceDays} between 1 and 365`,
+    ),
+    check(
+      "business_cancel_window_check",
+      sql`${t.cancelWindowHours} between 0 and 720`,
+    ),
+  ],
+);
+
+/** Someone customers can be booked with. user_id is null for staff who don't sign in. */
+export const staff = pgTable(
+  "staff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: text("business_id")
+      .notNull()
+      .references(() => business.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    displayName: text("display_name").notNull(),
+    /** Calendar colour, a token name such as "ledger". */
+    colour: text("colour").notNull().default("ledger"),
+    active: boolean("active").notNull().default(true),
+    position: smallint("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("staff_business_id_idx").on(t.businessId),
+    index("staff_user_id_idx").on(t.userId),
+  ],
+);
+
+export const service = pgTable(
+  "service",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: text("business_id")
+      .notNull()
+      .references(() => business.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    durationMin: smallint("duration_min").notNull(),
+    priceKobo: integer("price_kobo").notNull(),
+    depositKobo: integer("deposit_kobo").notNull().default(0),
+    bufferBeforeMin: smallint("buffer_before_min").notNull().default(0),
+    bufferAfterMin: smallint("buffer_after_min").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    position: smallint("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("service_business_id_idx").on(t.businessId),
+    check("service_duration_check", sql`${t.durationMin} between 5 and 720`),
+    check("service_price_check", sql`${t.priceKobo} >= 0`),
+    check(
+      "service_deposit_check",
+      sql`${t.depositKobo} >= 0 and ${t.depositKobo} <= ${t.priceKobo}`,
+    ),
+    check(
+      "service_buffers_check",
+      sql`${t.bufferBeforeMin} between 0 and 240 and ${t.bufferAfterMin} between 0 and 240`,
+    ),
+  ],
+);
+
+/** Which staff offer which services. */
+export const staffService = pgTable(
+  "staff_service",
+  {
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => service.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.staffId, t.serviceId] }),
+    index("staff_service_service_id_idx").on(t.serviceId),
+  ],
+);
+
+/**
+ * Weekly opening hours for one staff member: on `weekday` (1 = Monday … 7 =
+ * Sunday, ISO), working from start_min to end_min, in wall-clock minutes of
+ * the business's time zone (540–1080 = 09:00–18:00). A day can have several rows.
+ */
+export const availabilityRule = pgTable(
+  "availability_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id, { onDelete: "cascade" }),
+    weekday: smallint("weekday").notNull(),
+    startMin: smallint("start_min").notNull(),
+    endMin: smallint("end_min").notNull(),
+    effectiveFrom: date("effective_from").notNull().defaultNow(),
+    effectiveTo: date("effective_to"),
+  },
+  (t) => [
+    index("availability_rule_staff_id_idx").on(t.staffId),
+    check("availability_rule_weekday_check", sql`${t.weekday} between 1 and 7`),
+    check(
+      "availability_rule_minutes_check",
+      sql`${t.startMin} >= 0 and ${t.endMin} <= 1440 and ${t.startMin} < ${t.endMin}`,
+    ),
+  ],
+);
+
+/** Holidays, breaks and sick days. */
+export const timeOff = pgTable(
+  "time_off",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => staff.id, { onDelete: "cascade" }),
+    period: tstzrange("period").notNull(),
+    reason: text("reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("time_off_staff_id_idx").on(t.staffId),
+    index("time_off_period_idx").using("gist", t.period),
+  ],
+);
