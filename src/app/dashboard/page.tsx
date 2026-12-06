@@ -15,7 +15,8 @@ async function Greeting() {
         Hello, {user.name.split(" ")[0]}.
       </h1>
       <p className="mt-2 text-base text-ink-2">
-        You&apos;re signed in as <span className="text-ink">{user.email}</span>.
+        You&apos;re signed in as{" "}
+        <span className="[overflow-wrap:anywhere] text-ink">{user.email}</span>.
         Setting up your business comes next.
       </p>
     </>
