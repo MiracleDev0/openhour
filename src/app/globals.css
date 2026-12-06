@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/*
+ * OpenHour design tokens: paper and ink.
+ * One accent (ledger green) used only for meaning. Status is never colour alone.
+ * Dark mode comes later, from these same tokens.
+ */
+@theme {
+  /* Reset Tailwind's palette so only our tokens exist. */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-paper: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-ink: #1c1b18;
+  --color-ink-2: #57544c;
+  /* ~3.4:1 on paper: large text, icons and non-essential meta only. */
+  --color-ink-3: #8a867c;
+  --color-rule: #e2ddd2;
+  --color-rule-2: #ede9e1;
+
+  --color-ledger: #1f4d3a;
+  --color-ledger-tint: #e6eee9;
+  --color-held: #8f530a; /* plan said #A35F0C: 4.3:1 on its tint, below AA */
+  --color-held-tint: #f6ecdd;
+  --color-clay: #9e3b2d;
+  --color-clay-tint: #f5e3e0;
+
+  --font-sans:
+    var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --text-xs: 0.8125rem; /* 13 */
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem; /* 14 */
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem; /* 16 */
+  --text-base--line-height: 1.5rem;
+  --text-display: 1.75rem; /* 28 */
+  --text-display--line-height: 2.125rem;
+  --text-display-lg: 2.5rem; /* 40 */
+  --text-display-lg--line-height: 2.875rem;
+
+  --radius-*: initial;
+  --radius-sm: 4px; /* inputs, chips */
+  --radius-md: 6px; /* panels */
+  --radius-lg: 8px; /* dialogs */
+  --radius-full: 9999px; /* status tags only */
+
+  --shadow-*: initial;
+  /* Only for things that float: menus, popovers, dialogs. */
+  --shadow-float:
+    0 1px 2px rgb(28 27 24 / 0.06), 0 8px 24px rgb(28 27 24 / 0.12);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade-in: fade-in 150ms var(--ease-out);
+  --animate-dialog-in: dialog-in 180ms var(--ease-out);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 4px));
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-paper font-sans text-sm text-ink antialiased;
+  }
+  ::selection {
+    @apply bg-ledger-tint text-ink;
+  }
+  /* One focus ring everywhere: 2px ink, offset. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
+}
+
+/* Times and money line up in columns. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
