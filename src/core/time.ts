@@ -108,3 +108,33 @@ export function wholeDaysToPeriod(
 export function weekdayOf(date: PlainDate): number {
   return Temporal.PlainDate.from(date).dayOfWeek;
 }
+
+/**
+ * The days a whole-day period covers, both inclusive: the reverse of
+ * `wholeDaysToPeriod`.
+ */
+export function periodToWholeDays(
+  period: { start: Date; end: Date },
+  zone: string,
+): { from: PlainDate; to: PlainDate } {
+  const from = instantToWallClock(period.start, zone).date;
+  const end = instantToWallClock(period.end, zone);
+  // An end at midnight belongs to the day before; anything later is that day.
+  const to =
+    end.minutes === 0
+      ? Temporal.PlainDate.from(end.date).subtract({ days: 1 }).toString()
+      : end.date;
+  return { from, to: to < from ? from : to };
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+/** "2027-01-12" → "Tue 12 Jan". */
+export function formatPlainDate(date: PlainDate): string {
+  return dayFormat.format(new Date(`${date}T00:00:00Z`));
+}

@@ -110,7 +110,7 @@ export async function createBusiness(
   redirect("/onboarding/hours");
 }
 
-/** Onboarding step 2 (and later, the hours editor): replace the owner's weekly hours. */
+/** Onboarding step 2: the owner's weekly hours. */
 export async function saveOwnerHours(
   _: FormState<{ hours: string }>,
   form: FormData,
@@ -134,11 +134,7 @@ export async function saveOwnerHours(
   });
 
   updateTag(businessTag(ctx.businessId));
-  redirect(
-    formText(form, "next") === "dashboard"
-      ? "/dashboard"
-      : "/onboarding/service",
-  );
+  redirect("/onboarding/service");
 }
 
 type ServiceInput = {

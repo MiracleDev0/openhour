@@ -11,7 +11,7 @@ export function DashboardNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main">
-      <ul className="flex gap-1 lg:flex-col">
+      <ul className="flex flex-wrap gap-1 lg:flex-col">
         {items.map((item) => {
           const current =
             item.href === "/dashboard"

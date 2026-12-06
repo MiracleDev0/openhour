@@ -8,6 +8,8 @@ export type FormState<T> = {
   values?: Partial<Record<keyof T, string>>;
   fieldErrors?: FieldErrors<T>;
   formError?: string;
+  /** Set when an in-place edit saved, so the form can say so. */
+  saved?: boolean;
 };
 
 /** First message per field, in the shape forms render. */

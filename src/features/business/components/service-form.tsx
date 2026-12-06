@@ -7,13 +7,7 @@ import { Field, Input } from "@/ui/input";
 import { Select } from "@/ui/select";
 import { createFirstService } from "../actions";
 import { DURATION_OPTIONS } from "../schema";
-
-function durationLabel(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (!h) return `${m} minutes`;
-  return `${h} hour${h > 1 ? "s" : ""}${m ? ` ${m} minutes` : ""}`;
-}
+import { durationLabel } from "./duration";
 
 /** Onboarding step 3: the first thing customers can book. */
 export function ServiceForm() {

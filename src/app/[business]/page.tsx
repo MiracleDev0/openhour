@@ -33,7 +33,14 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
   return (
     <>
       <header className="border-b border-rule pb-6">
-        <h1 className="font-display text-display-lg">{business.name}</h1>
+        <h1 className="font-display text-display-lg break-words">
+          {business.name}
+        </h1>
+        {business.about ? (
+          <p className="mt-3 max-w-prose whitespace-pre-line">
+            {business.about}
+          </p>
+        ) : null}
         {business.address ? (
           <p className="mt-2 text-ink-2">{business.address}</p>
         ) : null}
@@ -67,13 +74,20 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
                 className="flex items-baseline justify-between gap-4 px-4 py-4"
               >
                 <span className="min-w-0">
-                  <span className="block font-medium">{s.name}</span>
+                  <span className="block font-medium break-words">
+                    {s.name}
+                  </span>
                   <span className="text-sm text-ink-2">
                     {durationText(s.durationMin)}
                     {s.depositKobo
                       ? ` · ${formatNaira(s.depositKobo)} deposit`
                       : ""}
                   </span>
+                  {s.description ? (
+                    <span className="mt-1 block text-sm whitespace-pre-line text-ink-2">
+                      {s.description}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="text-base tabular">
                   {formatNaira(s.priceKobo)}
