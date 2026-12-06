@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Field, Input } from "@/ui/input";
+import { PasswordInput } from "@/ui/password-input";
 import { signUp } from "../actions";
 
 /** `children` is a slot inside the form, used for the streamed `next` field. */
@@ -44,10 +45,9 @@ export function SignUpForm({ children }: { children?: ReactNode }) {
         hint="At least 8 characters."
       >
         {(p) => (
-          <Input
+          <PasswordInput
             {...p}
             name="password"
-            type="password"
             autoComplete="new-password"
             required
           />
@@ -55,10 +55,9 @@ export function SignUpForm({ children }: { children?: ReactNode }) {
       </Field>
       <Field label="Confirm password" error={errors.confirmPassword}>
         {(p) => (
-          <Input
+          <PasswordInput
             {...p}
             name="confirmPassword"
-            type="password"
             autoComplete="new-password"
             required
           />

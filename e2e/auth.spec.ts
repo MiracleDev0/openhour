@@ -98,3 +98,35 @@ test("sign-up catches passwords that don't match", async ({ page }) => {
   );
   await expect(page).toHaveURL(/\/sign-up$/);
 });
+
+test("the eye button shows and hides each password", async ({ page }) => {
+  await page.goto("/sign-up");
+  const password = field(page, "Password");
+  const confirm = field(page, "Confirm password");
+  await password.fill("longenough123");
+  await expect(password).toHaveAttribute("type", "password");
+
+  const show = page
+    .getByRole("button", { name: "Show password" })
+    .filter({ visible: true });
+  await expect(show).toHaveCount(2);
+  await show.first().click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveValue("longenough123");
+  // Each field has its own button.
+  await expect(confirm).toHaveAttribute("type", "password");
+
+  await page
+    .getByRole("button", { name: "Hide password" })
+    .filter({ visible: true })
+    .click();
+  await expect(password).toHaveAttribute("type", "password");
+
+  await page.goto("/sign-in");
+  await field(page, "Password").fill("secret-thing");
+  await page
+    .getByRole("button", { name: "Show password" })
+    .filter({ visible: true })
+    .click();
+  await expect(field(page, "Password")).toHaveAttribute("type", "text");
+});
