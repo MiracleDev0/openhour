@@ -5,6 +5,8 @@ import { summarizeHours } from "@/core/hours";
 import { formatNaira } from "@/core/money";
 import {
   getBusinessSummary,
+  getStaffForUser,
+  getStaffHours,
   nextOnboardingStep,
 } from "@/features/business/queries";
 import { durationShort } from "@/features/business/components/duration";
@@ -17,10 +19,13 @@ export const metadata: Metadata = { title: "Today" };
 
 async function Today() {
   const ctx = await requireBusiness();
-  const [summary, pendingStep] = await Promise.all([
+  const [summary, pendingStep, me] = await Promise.all([
     getBusinessSummary(ctx.businessId),
     nextOnboardingStep(ctx.businessId),
+    ctx.role === "staff" ? getStaffForUser(ctx.businessId, ctx.user.id) : null,
   ]);
+  // Staff see their own hours; owners see when the business is open.
+  const hours = me ? await getStaffHours(me.id) : summary.openingHours;
   const link = new URL(`/${ctx.slug}`, baseURL).toString();
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -73,8 +78,10 @@ async function Today() {
           Your setup
         </h2>
         <div>
-          <h3 className="text-xs font-medium text-ink-2">Opening hours</h3>
-          <p className="mt-2 text-sm">{summarizeHours(summary.openingHours)}</p>
+          <h3 className="text-xs font-medium text-ink-2">
+            {me ? "Your hours" : "Opening hours"}
+          </h3>
+          <p className="mt-2 text-sm">{summarizeHours(hours)}</p>
           <p className="mt-1 text-xs text-ink-2">
             Times in {summary.timezone.replaceAll("_", " ")}
           </p>

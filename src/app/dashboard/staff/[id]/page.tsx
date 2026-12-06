@@ -20,6 +20,7 @@ import {
   PageHeader,
   PageSkeleton,
 } from "@/features/dashboard/components/page-header";
+import { StaffAccess } from "@/features/team/components/staff-access";
 import { requireOwnerPage } from "@/server/authz";
 import { Button } from "@/ui/button";
 
@@ -78,6 +79,14 @@ async function StaffMember({ params }: { params: Promise<{ id: string }> }) {
             services={services}
             initial={person}
           />
+        </Section>
+
+        <Section
+          id="access-title"
+          title="Signing in"
+          description="Staff who sign in see their own day. Only you can change services, hours and settings."
+        >
+          <StaffAccess person={person} me={ctx.user.id} zone={zone} />
         </Section>
 
         <Section
