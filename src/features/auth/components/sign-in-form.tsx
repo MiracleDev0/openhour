@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Field, Input } from "@/ui/input";
+import { PasswordInput } from "@/ui/password-input";
 import { signIn } from "../actions";
 
 /** `children` is a slot inside the form, used for the streamed `next` field. */
@@ -29,10 +30,9 @@ export function SignInForm({ children }: { children?: ReactNode }) {
       </Field>
       <Field label="Password" error={errors.password}>
         {(p) => (
-          <Input
+          <PasswordInput
             {...p}
             name="password"
-            type="password"
             autoComplete="current-password"
             required
           />
