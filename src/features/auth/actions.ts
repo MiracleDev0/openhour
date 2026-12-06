@@ -64,7 +64,7 @@ export async function signUp(
     };
   }
 
-  redirect("/dashboard");
+  redirect("/onboarding");
 }
 
 export async function signIn(

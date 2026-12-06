@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export { fieldErrors, type FieldErrors } from "@/lib/form";
+
 const email = z
   .string()
   .trim()
@@ -31,18 +33,6 @@ export const signInSchema = z.object({
   email,
   password: z.string().min(1, "Enter your password"),
 });
-
-export type FieldErrors<T> = Partial<Record<keyof T, string>>;
-
-/** First message per field, in the shape forms render. */
-export function fieldErrors<T>(error: z.ZodError<T>): FieldErrors<T> {
-  const out: Record<string, string> = {};
-  for (const issue of error.issues) {
-    const key = String(issue.path[0]);
-    out[key] ??= issue.message;
-  }
-  return out as FieldErrors<T>;
-}
 
 /** Only same-site paths, so `?next=` can't send people to another site. */
 export function safeNext(value: unknown, fallback = "/dashboard"): string {
