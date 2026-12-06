@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  formatInstant,
   formatPlainDate,
   formatTime,
   instantToWallClock,
@@ -204,5 +205,18 @@ describe("addDays", () => {
     expect(addDays("2027-01-31", 1)).toBe("2027-02-01");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2027-03-01", -1)).toBe("2027-02-28");
+  });
+});
+
+describe("formatInstant", () => {
+  const instant = new Date("2027-01-12T09:30:00Z");
+  it("shows wall-clock time in the zone", () => {
+    expect(formatInstant(instant, "Africa/Lagos")).toBe("10:30");
+    expect(formatInstant(instant, "Africa/Lagos", "day-time")).toBe(
+      "Tue 12 Jan, 10:30",
+    );
+    expect(formatInstant(instant, "Africa/Lagos", "long")).toBe(
+      "Tuesday 12 January 2027",
+    );
   });
 });

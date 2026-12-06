@@ -189,3 +189,25 @@ export function computeAvailability(
   }
   return days;
 }
+
+/**
+ * The `count` free start times closest to `target`, earliest first, for
+ * "Someone just booked 10:00. The nearest free times are 10:30 and 13:00".
+ */
+export function nearestSlots(
+  days: readonly DayAvailability[],
+  target: Date,
+  count = 3,
+): Slot[] {
+  const t = target.getTime();
+  return days
+    .flatMap((d) => d.slots)
+    .filter((s) => s.start.getTime() !== t)
+    .sort(
+      (a, b) =>
+        Math.abs(a.start.getTime() - t) - Math.abs(b.start.getTime() - t) ||
+        a.start.getTime() - b.start.getTime(),
+    )
+    .slice(0, count)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+}

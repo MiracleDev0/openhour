@@ -143,3 +143,38 @@ export function formatPlainDate(date: PlainDate): string {
 export function addDays(date: PlainDate, days: number): PlainDate {
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
+
+/** An instant as wall-clock text in a zone: "10:30", "Tue 12 Jan, 10:30" or "Tuesday 12 January 2027". */
+export function formatInstant(
+  instant: Date,
+  zone: string,
+  style: "time" | "day-time" | "long" = "time",
+): string {
+  // Built from parts so the punctuation doesn't vary between ICU versions.
+  const part = (options: Intl.DateTimeFormatOptions) => {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      ...options,
+      timeZone: zone,
+    }).formatToParts(instant);
+    return (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === type)?.value ?? "";
+  };
+  const t = part({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const time = `${t("hour")}:${t("minute")}`;
+  if (style === "time") return time;
+  if (style === "day-time") {
+    const d = part({ weekday: "short", day: "numeric", month: "short" });
+    return `${d("weekday")} ${d("day")} ${d("month")}, ${time}`;
+  }
+  const d = part({
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${d("weekday")} ${d("day")} ${d("month")} ${d("year")}`;
+}
+
+/** "Africa/Lagos" → "Lagos", for "Times are in Lagos time". */
+export const zoneCity = (zone: string) =>
+  (zone.split("/").at(-1) ?? zone).replaceAll("_", " ");

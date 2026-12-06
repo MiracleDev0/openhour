@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeAvailability,
+  nearestSlots,
   type AvailabilityInput,
   type StaffAvailability,
 } from "./availability";
@@ -378,6 +379,30 @@ describe("clock changes (Europe/London)", () => {
       "01:00",
       "01:00",
       "02:00",
+    ]);
+  });
+});
+
+describe("nearestSlots", () => {
+  it("picks the closest free times to the one that was taken, in order", () => {
+    const days = computeAvailability(
+      input({
+        staff: [person("ada", { busy: [span(MONDAY, "10:00", "12:00")] })],
+      }),
+    );
+    const picked = nearestSlots(days, at(MONDAY, "10:30"), 3).map(
+      (s) => instantToWallClock(s.start, LAGOS).minutes / 60,
+    );
+    // 09:00 and 12:00 are 1.5h away, 12:30 is 2h; 09:30 would run into 10:00.
+    expect(picked).toEqual([9, 12, 12.5]);
+  });
+
+  it("never offers the taken time itself", () => {
+    const days = computeAvailability(input());
+    const picked = nearestSlots(days, at(MONDAY, "09:00"), 2);
+    expect(picked.map((s) => s.start)).toEqual([
+      at(MONDAY, "09:30"),
+      at(MONDAY, "10:00"),
     ]);
   });
 });
