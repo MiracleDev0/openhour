@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { summarizeHours } from "@/core/hours";
 import { formatNaira } from "@/core/money";
+import { buttonVariants } from "@/ui/button";
 import { getPublicBusiness } from "@/features/business/queries";
-import { Wordmark } from "@/ui/wordmark";
+import Link from "next/link";
 
 type Props = PageProps<"/[business]">;
 
@@ -71,7 +72,7 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
             {business.services.map((s) => (
               <li
                 key={s.id}
-                className="flex items-baseline justify-between gap-4 px-4 py-4"
+                className="relative flex items-start justify-between gap-4 px-4 py-4"
               >
                 <span className="min-w-0">
                   <span className="block font-medium break-words">
@@ -89,8 +90,23 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
                     </span>
                   ) : null}
                 </span>
-                <span className="text-base tabular">
-                  {formatNaira(s.priceKobo)}
+                <span className="flex shrink-0 flex-col items-end gap-2">
+                  <span className="text-base tabular">
+                    {formatNaira(s.priceKobo)}
+                  </span>
+                  {s.depositKobo ? (
+                    <span className="max-w-32 text-right text-xs text-ink-2">
+                      Online payment opens soon
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/${business.slug}/book/${s.id}`}
+                      className={buttonVariants({ size: "sm" })}
+                      aria-label={`Book ${s.name}`}
+                    >
+                      Book
+                    </Link>
+                  )}
                 </span>
               </li>
             ))}
@@ -98,9 +114,6 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
         ) : (
           <p className="mt-3 text-ink-2">No services listed yet.</p>
         )}
-        <p className="mt-6 rounded-md border border-rule bg-rule-2/60 px-4 py-3 text-sm text-ink-2">
-          Online booking opens soon. For now, contact {business.name} to book.
-        </p>
       </section>
     </>
   );
@@ -118,15 +131,8 @@ function BusinessSkeleton() {
 
 export default function PublicBusinessPage({ params }: Props) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col px-4 sm:px-6">
-      <main className="flex-1 pt-10 sm:pt-16">
-        <Suspense fallback={<BusinessSkeleton />}>
-          <BusinessPage params={params} />
-        </Suspense>
-      </main>
-      <footer className="flex items-center justify-center gap-2 border-t border-rule py-6 text-xs text-ink-2">
-        Bookings by <Wordmark className="text-sm" />
-      </footer>
-    </div>
+    <Suspense fallback={<BusinessSkeleton />}>
+      <BusinessPage params={params} />
+    </Suspense>
   );
 }

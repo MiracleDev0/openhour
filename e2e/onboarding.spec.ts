@@ -63,7 +63,7 @@ test("a new owner goes from sign-up to a bookable page", async ({ page }) => {
   await page.getByRole("link", { name: "Go to your dashboard" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   const main = page.getByRole("main");
-  await expect(main.getByText("No bookings yet.")).toBeVisible();
+  await expect(main.getByText("No bookings today.")).toBeVisible();
   await expect(
     main.getByText("Mon–Sat 09:00–18:00 · Sun closed"),
   ).toBeVisible();

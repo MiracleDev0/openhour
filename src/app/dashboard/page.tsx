@@ -10,6 +10,9 @@ import {
   nextOnboardingStep,
 } from "@/features/business/queries";
 import { durationShort } from "@/features/business/components/duration";
+import { todayIn, wallClockToInstant } from "@/core/time";
+import { BookingList } from "@/features/booking/components/booking-list";
+import { getUpcomingBookings } from "@/features/booking/queries";
 import { baseURL } from "@/server/auth";
 import { requireBusiness } from "@/server/authz";
 import { buttonVariants } from "@/ui/button";
@@ -26,6 +29,26 @@ async function Today() {
   ]);
   // Staff see their own hours; owners see when the business is open.
   const hours = me ? await getStaffHours(me.id) : summary.openingHours;
+  const zone = summary.timezone;
+  const day = todayIn(zone);
+  const dayStart = wallClockToInstant(day, 0, zone);
+  const dayEnd = wallClockToInstant(day, 1440, zone);
+  const mine = me ? me.id : undefined;
+  const [todays, later] = await Promise.all([
+    getUpcomingBookings({
+      businessId: ctx.businessId,
+      from: dayStart,
+      until: dayEnd,
+      staffId: mine,
+    }),
+    getUpcomingBookings({
+      businessId: ctx.businessId,
+      from: dayEnd,
+      staffId: mine,
+      limit: 5,
+    }),
+  ]);
+  const expected = todays.reduce((t, b) => t + b.priceKobo, 0);
   const link = new URL(`/${ctx.slug}`, baseURL).toString();
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -40,7 +63,10 @@ async function Today() {
         <h1 className="font-display text-display sm:text-display-lg">
           {today}
         </h1>
-        <p className="text-sm text-ink-2 tabular">0 booked</p>
+        <p className="text-sm text-ink-2 tabular">
+          {todays.length} booked
+          {expected ? ` · ${formatNaira(expected)} expected` : ""}
+        </p>
       </header>
 
       {pendingStep && ctx.role === "owner" ? (
@@ -54,21 +80,39 @@ async function Today() {
         </div>
       ) : null}
 
-      <section
-        aria-labelledby="empty-title"
-        className="rounded-md border border-rule bg-surface px-5 py-10 text-center sm:px-10"
-      >
-        <h2 id="empty-title" className="font-display text-xl">
-          No bookings yet.
-        </h2>
-        <p className="mt-2 text-sm text-ink-2">
-          Share your link to get the first one.
-        </p>
-        <p className="mt-4 font-mono text-sm break-all text-ink">{link}</p>
-        <div className="mt-4 flex justify-center">
-          <CopyButton value={link} variant="primary" />
-        </div>
-      </section>
+      {todays.length ? (
+        <section aria-labelledby="today-title">
+          <h2 id="today-title" className="mb-3 text-xs font-medium text-ink-2">
+            Today
+          </h2>
+          <BookingList bookings={todays} zone={zone} showStaff={!me} />
+        </section>
+      ) : (
+        <section
+          aria-labelledby="empty-title"
+          className="rounded-md border border-rule bg-surface px-5 py-10 text-center sm:px-10"
+        >
+          <h2 id="empty-title" className="font-display text-xl">
+            No bookings today.
+          </h2>
+          <p className="mt-2 text-sm text-ink-2">
+            Share your link to get more.
+          </p>
+          <p className="mt-4 font-mono text-sm break-all text-ink">{link}</p>
+          <div className="mt-4 flex justify-center">
+            <CopyButton value={link} variant="primary" />
+          </div>
+        </section>
+      )}
+
+      {later.length ? (
+        <section aria-labelledby="later-title">
+          <h2 id="later-title" className="mb-3 text-xs font-medium text-ink-2">
+            Coming up
+          </h2>
+          <BookingList bookings={later} zone={zone} showDay showStaff={!me} />
+        </section>
+      ) : null}
 
       <section
         aria-labelledby="setup-title"
