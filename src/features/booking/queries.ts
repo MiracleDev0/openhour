@@ -178,6 +178,7 @@ export async function getBookingByToken(slug: string, token: string) {
     .select({
       id: booking.id,
       businessId: booking.businessId,
+      serviceId: booking.serviceId,
       status: booking.status,
       holdExpiresAt: booking.holdExpiresAt,
       startsAt: booking.startsAt,
