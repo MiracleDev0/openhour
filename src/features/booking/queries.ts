@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { computeAvailability, type DayAvailability } from "@/core/availability";
 import { fromRules } from "@/core/hours";
 import { addDays, wallClockToInstant, type PlainDate } from "@/core/time";
@@ -12,6 +12,7 @@ import {
   business,
   customer,
   organization,
+  payment,
   service,
   staff,
   staffService,
@@ -176,7 +177,9 @@ export async function getBookingByToken(slug: string, token: string) {
   const [row] = await db
     .select({
       id: booking.id,
+      businessId: booking.businessId,
       status: booking.status,
+      holdExpiresAt: booking.holdExpiresAt,
       startsAt: booking.startsAt,
       endsAt: booking.endsAt,
       priceKobo: booking.priceKobo,
@@ -203,8 +206,30 @@ export async function getBookingByToken(slug: string, token: string) {
         eq(organization.slug, slug),
       ),
     );
-  return row ?? null;
+  if (!row) return null;
+  // The payment that tells the booking's story: a settled one if any, else the latest.
+  const payments = await db
+    .select({
+      reference: payment.reference,
+      status: payment.status,
+      amountKobo: payment.amountKobo,
+    })
+    .from(payment)
+    .where(eq(payment.bookingId, row.id))
+    .orderBy(desc(payment.createdAt));
+  const settled = payments.find(
+    (p) => p.status !== "pending" && p.status !== "failed",
+  );
+  const holdRunning =
+    row.status === "held" &&
+    !!row.holdExpiresAt &&
+    row.holdExpiresAt.getTime() > Date.now();
+  return { ...row, holdRunning, payment: settled ?? payments[0] ?? null };
 }
+
+export type BookingByToken = NonNullable<
+  Awaited<ReturnType<typeof getBookingByToken>>
+>;
 
 /**
  * Held and confirmed bookings from `from` onwards, soonest first, for the
@@ -242,7 +267,14 @@ export async function getUpcomingBookings({
     .where(
       and(
         eq(booking.businessId, businessId),
-        inArray(booking.status, ["held", "confirmed"]),
+        // Holds count only while they run; a lapsed one is about to expire.
+        or(
+          eq(booking.status, "confirmed"),
+          and(
+            eq(booking.status, "held"),
+            gt(booking.holdExpiresAt, new Date()),
+          ),
+        ),
         gt(booking.endsAt, from),
         until ? sql`${booking.startsAt} < ${until}` : undefined,
         staffId ? eq(booking.staffId, staffId) : undefined,

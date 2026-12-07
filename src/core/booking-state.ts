@@ -5,9 +5,13 @@
 //   held ──(paid / no deposit)──► confirmed ──► completed
 //     │                               ├───────► no_show
 //     └──(timer fires)──► expired     └───────► cancelled
+//                           │
+//                           └──(paid late, time still free)──► confirmed
 //
 // A held booking can also be cancelled (the customer gives up while paying),
-// and a reschedule keeps a booking confirmed while moving its time.
+// and a reschedule keeps a booking confirmed while moving its time. A payment
+// that lands after the hold ran out confirms the booking only if nobody else
+// has taken the time since; otherwise the deposit is refunded (plan §7.4).
 
 export const BOOKING_STATUSES = [
   "held",
@@ -24,6 +28,7 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export type BookingAction =
   | "confirm" // deposit paid, or none needed
   | "expire" // the hold ran out before payment
+  | "confirm_late" // paid after the hold ran out, and the time was still free
   | "complete" // the appointment happened
   | "mark_no_show"
   | "cancel";
@@ -41,7 +46,7 @@ const TRANSITIONS: Record<
   completed: {},
   no_show: {},
   cancelled: {},
-  expired: {},
+  expired: { confirm_late: "confirmed" },
 };
 
 export type Transition =
@@ -74,6 +79,9 @@ export const BLOCKING_STATUSES: readonly BookingStatus[] = [
   "confirmed",
 ];
 
-/** The booking is over, one way or another; nothing more can happen to it. */
+/**
+ * The booking is over, one way or another; nothing more can happen to it.
+ * An expired hold isn't final: a late payment can still bring it back.
+ */
 export const isFinal = (status: BookingStatus) =>
   Object.keys(TRANSITIONS[status]).length === 0;

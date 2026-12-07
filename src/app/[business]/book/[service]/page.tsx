@@ -110,7 +110,7 @@ async function PickTime({ params, searchParams }: Props) {
         {biz.name}
       </Link>
       <div className="mt-4">
-        <BookingSteps step={2} />
+        <BookingSteps step={2} deposit={svc.depositKobo > 0} />
       </div>
       <h1 className="mt-2 font-display text-display break-words">{svc.name}</h1>
       <p className="mt-1 text-sm text-ink-2 tabular">
@@ -119,19 +119,6 @@ async function PickTime({ params, searchParams }: Props) {
       </p>
     </header>
   );
-
-  if (svc.depositKobo > 0) {
-    return (
-      <>
-        {header}
-        <p className="text-ink-2">
-          {svc.name} needs a deposit, and paying online opens soon. Contact{" "}
-          {biz.name}
-          {biz.phone ? ` on ${biz.phone}` : ""} to book it.
-        </p>
-      </>
-    );
-  }
 
   if (!svc.team.length) {
     return (

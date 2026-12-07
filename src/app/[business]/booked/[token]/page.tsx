@@ -2,108 +2,265 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { formatNaira } from "@/core/money";
 import { formatInstant, zoneCity } from "@/core/time";
-import { getBookingByToken } from "@/features/booking/queries";
+import { checkPayment, payDeposit } from "@/features/booking/actions";
+import { BookingSteps } from "@/features/booking/components/booking-steps";
+import { ConfirmingPayment } from "@/features/booking/components/confirming-payment";
+import { HoldCountdown } from "@/features/booking/components/hold-countdown";
+import { PayDeposit } from "@/features/booking/components/pay-deposit";
+import {
+  getBookingByToken,
+  type BookingByToken,
+} from "@/features/booking/queries";
 import { buttonVariants } from "@/ui/button";
 
 export const metadata: Metadata = {
-  title: "You're booked",
+  title: "Your booking",
   // A private link: never index it.
   robots: { index: false, follow: false },
 };
 
 type Props = PageProps<"/[business]/booked/[token]">;
 
-async function Confirmation({ params }: Props) {
+function Summary({ b, accent }: { b: BookingByToken; accent: string }) {
+  const paid = b.payment?.status === "success";
+  return (
+    <dl
+      className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-md border border-l-4 border-rule bg-surface p-5 ${accent}`}
+    >
+      <dt className="text-sm text-ink-2">Where</dt>
+      <dd className="break-words">
+        {b.businessName}
+        {b.businessAddress ? (
+          <span className="block text-sm text-ink-2">{b.businessAddress}</span>
+        ) : null}
+      </dd>
+      <dt className="text-sm text-ink-2">What</dt>
+      <dd className="break-words">{b.serviceName}</dd>
+      <dt className="text-sm text-ink-2">When</dt>
+      <dd>
+        <span className="block font-medium">
+          {formatInstant(b.startsAt, b.timezone, "long")}
+        </span>
+        <span className="tabular">
+          {formatInstant(b.startsAt, b.timezone)}–
+          {formatInstant(b.endsAt, b.timezone)} ({zoneCity(b.timezone)} time)
+        </span>
+      </dd>
+      <dt className="text-sm text-ink-2">With</dt>
+      <dd>{b.staffName}</dd>
+      <dt className="text-sm text-ink-2">Price</dt>
+      <dd className="tabular">
+        {!b.depositKobo ? (
+          `${formatNaira(b.priceKobo)}, paid there`
+        ) : (
+          <>
+            {formatNaira(b.depositKobo)} deposit{paid ? " paid" : " now"}
+            {b.priceKobo > b.depositKobo
+              ? `, ${formatNaira(b.priceKobo - b.depositKobo)} there`
+              : ""}
+          </>
+        )}
+      </dd>
+      <dt className="text-sm text-ink-2">Name</dt>
+      <dd className="break-words">
+        {b.customerName}
+        <span className="block text-sm break-all text-ink-2">
+          {b.customerEmail}
+        </span>
+      </dd>
+    </dl>
+  );
+}
+
+function Header({
+  label,
+  labelClass,
+  title,
+  children,
+}: {
+  label: ReactNode;
+  labelClass: string;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="mb-6 border-b border-rule pb-5">
+      <p className={`text-xs font-medium ${labelClass}`}>{label}</p>
+      <h1 className="mt-2 font-display text-display-lg break-words">{title}</h1>
+      {children}
+    </header>
+  );
+}
+
+function Contact({ b }: { b: BookingByToken }) {
+  return b.businessPhone ? (
+    <>
+      Call{" "}
+      <a
+        href={`tel:${b.businessPhone.replace(/[^+\d]/g, "")}`}
+        className="text-ink underline underline-offset-4"
+      >
+        {b.businessPhone}
+      </a>
+      .
+    </>
+  ) : (
+    `Contact ${b.businessName}.`
+  );
+}
+
+async function Booking({ params, searchParams }: Props) {
   await connection();
-  const { business: slug, token } = await params;
+  const [{ business: slug, token }, query] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const b = await getBookingByToken(slug, token);
   if (!b) notFound();
   const firstName = b.customerName.split(" ")[0];
+  const time = formatInstant(b.startsAt, b.timezone);
+  const bookAgain = (
+    <Link
+      href={`/${b.businessSlug}`}
+      className={buttonVariants({ variant: "secondary", className: "mt-6" })}
+    >
+      Book something else
+    </Link>
+  );
+
+  // Back from Paystack: Paystack adds ?reference= to the link.
+  const reference =
+    typeof query.reference === "string" ? query.reference : undefined;
+
+  if (b.status === "held" && (reference || b.payment?.status === "success")) {
+    return (
+      <>
+        <Header
+          label={<BookingSteps step={4} deposit />}
+          labelClass="text-ink-2"
+          title={`Almost there, ${firstName}.`}
+        />
+        <div className="mb-6 rounded-md border border-rule bg-surface p-5">
+          <ConfirmingPayment
+            check={checkPayment.bind(
+              null,
+              slug,
+              token,
+              reference ?? b.payment?.reference ?? "",
+            )}
+          />
+        </div>
+        <Summary b={b} accent="border-l-held" />
+      </>
+    );
+  }
+
+  if (b.holdRunning && b.holdExpiresAt) {
+    return (
+      <>
+        <Header
+          label={<BookingSteps step={4} deposit />}
+          labelClass="text-ink-2"
+          title={`One last step, ${firstName}.`}
+        >
+          <p className="mt-2 text-ink-2">
+            {b.businessName} asks for a {formatNaira(b.depositKobo)} deposit to
+            confirm your booking. You&apos;ll pay on Paystack&apos;s secure
+            page.
+          </p>
+        </Header>
+        <div className="mb-6 space-y-4 rounded-md border border-held/40 bg-held-tint p-5">
+          <HoldCountdown
+            expiresAt={b.holdExpiresAt.toISOString()}
+            time={time}
+          />
+          <PayDeposit
+            action={payDeposit.bind(null, slug, token)}
+            label={`Pay ${formatNaira(b.depositKobo)} deposit`}
+          />
+        </div>
+        <Summary b={b} accent="border-l-held" />
+      </>
+    );
+  }
+
+  if (b.status === "held" || b.status === "expired") {
+    const refunded = b.payment?.status === "refunded";
+    const refunding = b.payment?.status === "refund_due";
+    return (
+      <>
+        <Header
+          label="Not booked"
+          labelClass="text-held"
+          title={
+            refunded || refunding
+              ? "Your deposit is on its way back."
+              : "Your hold ran out."
+          }
+        >
+          <p className="mt-2 text-ink-2">
+            {refunded || refunding
+              ? `Your payment arrived after the hold on ${time} ran out, and someone else had booked it by then. We've ${refunded ? "refunded" : "started refunding"} your ${formatNaira(b.payment!.amountKobo)} deposit; it can take a few days to show.`
+              : `We held ${time} for 10 minutes, but the deposit wasn't paid in time, so the time is free again. Nothing was charged.`}
+          </p>
+        </Header>
+        <Link
+          href={`/${b.businessSlug}`}
+          className={buttonVariants({ size: "lg" })}
+        >
+          Choose a new time
+        </Link>
+      </>
+    );
+  }
+
+  if (b.status === "cancelled") {
+    return (
+      <>
+        <Header
+          label="Cancelled"
+          labelClass="text-held"
+          title="This booking was cancelled."
+        >
+          <p className="mt-2 text-ink-2">
+            Questions? <Contact b={b} />
+          </p>
+        </Header>
+        {bookAgain}
+      </>
+    );
+  }
 
   return (
     <>
-      <header className="mb-6 border-b border-rule pb-5">
-        <p className="text-xs font-medium text-ledger">Booking confirmed</p>
-        <h1 className="mt-2 font-display text-display-lg break-words">
-          You&apos;re booked, {firstName}.
-        </h1>
+      <Header
+        label="Booking confirmed"
+        labelClass="text-ledger"
+        title={`You're booked, ${firstName}.`}
+      >
         <p className="mt-2 text-ink-2">
           Save this page or take a screenshot. It&apos;s your record of the
           booking.
         </p>
-      </header>
-
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-md border border-l-4 border-rule border-l-ledger bg-surface p-5">
-        <dt className="text-sm text-ink-2">Where</dt>
-        <dd className="break-words">
-          {b.businessName}
-          {b.businessAddress ? (
-            <span className="block text-sm text-ink-2">
-              {b.businessAddress}
-            </span>
-          ) : null}
-        </dd>
-        <dt className="text-sm text-ink-2">What</dt>
-        <dd className="break-words">{b.serviceName}</dd>
-        <dt className="text-sm text-ink-2">When</dt>
-        <dd>
-          <span className="block font-medium">
-            {formatInstant(b.startsAt, b.timezone, "long")}
-          </span>
-          <span className="tabular">
-            {formatInstant(b.startsAt, b.timezone)}–
-            {formatInstant(b.endsAt, b.timezone)} ({zoneCity(b.timezone)} time)
-          </span>
-        </dd>
-        <dt className="text-sm text-ink-2">With</dt>
-        <dd>{b.staffName}</dd>
-        <dt className="text-sm text-ink-2">Price</dt>
-        <dd className="tabular">{formatNaira(b.priceKobo)}, paid there</dd>
-        <dt className="text-sm text-ink-2">Name</dt>
-        <dd className="break-words">
-          {b.customerName}
-          <span className="block text-sm break-all text-ink-2">
-            {b.customerEmail}
-          </span>
-        </dd>
-      </dl>
-
+      </Header>
+      <Summary b={b} accent="border-l-ledger" />
       <p className="mt-6 text-sm text-ink-2">
-        Need to change or cancel?{" "}
-        {b.businessPhone ? (
-          <>
-            Call{" "}
-            <a
-              href={`tel:${b.businessPhone.replace(/[^+\d]/g, "")}`}
-              className="text-ink underline underline-offset-4"
-            >
-              {b.businessPhone}
-            </a>
-            .
-          </>
-        ) : (
-          `Contact ${b.businessName}.`
-        )}
+        Need to change or cancel? <Contact b={b} />
       </p>
-      <Link
-        href={`/${b.businessSlug}`}
-        className={buttonVariants({ variant: "secondary", className: "mt-6" })}
-      >
-        Book something else
-      </Link>
+      {bookAgain}
     </>
   );
 }
 
-export default function ConfirmationPage(props: Props) {
+export default function BookingPage(props: Props) {
   return (
     <Suspense
       fallback={<div aria-hidden className="h-96 rounded-sm bg-rule-2" />}
     >
-      <Confirmation {...props} />
+      <Booking {...props} />
     </Suspense>
   );
 }

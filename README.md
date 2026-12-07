@@ -26,7 +26,7 @@ Open http://localhost:3000. The design system is at `/styleguide`.
 | `pnpm dev`                                           | Development server                                                                                        |
 | `pnpm typecheck` / `pnpm lint` / `pnpm format:check` | Static checks, as run in CI                                                                               |
 | `pnpm test`                                          | Unit tests (Vitest)                                                                                       |
-| `pnpm test:integration`                              | Database tests, including the double-booking race below. Uses `DATABASE_URL` (never production).          |
+| `pnpm test:integration`                              | Database tests: the double-booking race and payments below. Uses `DATABASE_URL` (never production).       |
 | `pnpm test:e2e`                                      | End-to-end and accessibility tests (Playwright + axe) against a production build. Run `pnpm build` first. |
 | `pnpm db:generate`                                   | Create a SQL migration from schema changes in `src/server/db/schema`                                      |
 | `pnpm db:migrate`                                    | Apply committed migrations. Production deploys run this before building.                                  |
@@ -42,6 +42,16 @@ ALTER TABLE booking ADD CONSTRAINT booking_no_overlap
 ```
 
 [`tests/integration/booking-race.test.ts`](tests/integration/booking-race.test.ts) fires 25 bookings for the same slot at once against a real database and checks that exactly one succeeds. It runs on every pull request.
+
+## Deposits that can't go wrong
+
+A service with a deposit holds the chosen time for 10 minutes while the customer pays on Paystack. Held bookings count in the constraint above, so nobody else can take the time meanwhile.
+
+- **Webhook:** `/api/webhooks/paystack` checks the HMAC-SHA512 signature against the raw body before reading anything, and records each event under a unique key, so a repeated delivery does nothing.
+- **Trust Paystack, not the browser:** the webhook and the customer's return from checkout both end in one function, [`settlePayment`](src/server/payments.ts), which asks Paystack's verify endpoint for the amount and currency before confirming. Running it twice, or both ways at once, settles once.
+- **Late payments:** if the money arrives after the hold ran out, the booking is confirmed if the time is still free. If someone else has taken it, the deposit is refunded automatically.
+
+[`tests/integration/payments.test.ts`](tests/integration/payments.test.ts) covers each of these against a real database. The end-to-end tests pay through a local Paystack stand-in ([`e2e/paystack-stand-in.mjs`](e2e/paystack-stand-in.mjs)), so CI never needs real keys.
 
 ## Layout
 

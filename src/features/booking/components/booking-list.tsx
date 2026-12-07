@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { formatNaira } from "@/core/money";
 import { formatInstant } from "@/core/time";
 import type { UpcomingBooking } from "../queries";
@@ -19,7 +20,10 @@ export function BookingList({
       {bookings.map((b) => (
         <li
           key={b.id}
-          className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-l-4 border-l-ledger px-4 py-3 sm:grid-cols-[7rem_minmax(0,1fr)_auto]"
+          className={cn(
+            "grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-l-4 px-4 py-3 sm:grid-cols-[7rem_minmax(0,1fr)_auto]",
+            b.status === "held" ? "border-l-held" : "border-l-ledger",
+          )}
         >
           <span className="text-sm tabular">
             {showDay ? (
@@ -35,6 +39,11 @@ export function BookingList({
               {b.serviceName}
               {showStaff ? ` · ${b.staffName}` : ""}
             </span>
+            {b.status === "held" ? (
+              <span className="block text-xs text-held">
+                Held while they pay the deposit
+              </span>
+            ) : null}
           </span>
           <span className="text-sm tabular">{formatNaira(b.priceKobo)}</span>
         </li>

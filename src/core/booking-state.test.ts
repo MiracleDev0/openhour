@@ -10,6 +10,7 @@ import {
 const ACTIONS: BookingAction[] = [
   "confirm",
   "expire",
+  "confirm_late",
   "complete",
   "mark_no_show",
   "cancel",
@@ -23,6 +24,7 @@ const ALLOWED: [BookingStatus, BookingAction, BookingStatus][] = [
   ["confirmed", "complete", "completed"],
   ["confirmed", "mark_no_show", "no_show"],
   ["confirmed", "cancel", "cancelled"],
+  ["expired", "confirm_late", "confirmed"],
 ];
 
 describe("transition", () => {
@@ -51,6 +53,12 @@ describe("transition", () => {
 
   it("can't confirm twice (a duplicate webhook)", () => {
     expect(transition("confirmed", "confirm").ok).toBe(false);
+    expect(transition("confirmed", "confirm_late").ok).toBe(false);
+  });
+
+  it("only revives an expired hold, never a cancelled booking", () => {
+    expect(transition("held", "confirm_late").ok).toBe(false);
+    expect(transition("cancelled", "confirm_late").ok).toBe(false);
   });
 });
 
@@ -60,7 +68,6 @@ describe("isFinal", () => {
       "completed",
       "no_show",
       "cancelled",
-      "expired",
     ]);
   });
 });
