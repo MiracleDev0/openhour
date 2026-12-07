@@ -3,7 +3,6 @@
 // Customers book without an account. The database has the final say on
 // clashes: the booking_no_overlap constraint rejects a second booking for the
 // same person and time even if two requests pass the availability check at once.
-import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
@@ -12,6 +11,7 @@ import { nearestSlots } from "@/core/availability";
 import { formatInstant, instantToWallClock } from "@/core/time";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
 import { bookSlot } from "@/server/booking";
+import { bookingLinkToken } from "@/server/booking-links";
 import { db } from "@/server/db";
 import { booking, payment } from "@/server/db/schema";
 import { emit } from "@/server/jobs/client";
@@ -35,19 +35,6 @@ export type BookingFormState = FormState<Details> & {
     alternatives: { start: string; label: string }[];
   };
 };
-
-/**
- * The private link token for a booking attempt. Derived from the attempt's
- * idempotency key, so a retried submit lands on the same confirmation page,
- * and only the hash is stored.
- */
-function linkToken(businessId: string, key: string) {
-  const secret = process.env.BETTER_AUTH_SECRET;
-  if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
-  return createHmac("sha256", secret)
-    .update(`booking-link:${businessId}:${key}`)
-    .digest("base64url");
-}
 
 /** How long a time is kept for someone paying a deposit (plan §7.2). */
 const HOLD_MINUTES = 10;
@@ -84,7 +71,8 @@ export async function createBooking(
   // A deposit is paid on the next page, while the time is held for them.
   const needsDeposit = svc.depositKobo > 0;
 
-  const token = linkToken(biz.id, key);
+  // Derived from the key, so a retried submit lands on the same page.
+  const token = bookingLinkToken(biz.id, key);
   const done = `/${slug}/booked/${token}`;
   const staffId = staffChoice === "any" ? null : staffChoice;
   const { date } = instantToWallClock(start, biz.timezone);
@@ -158,6 +146,13 @@ export async function createBooking(
     return { values, formError: UNAVAILABLE };
   }
   if (!result.ok) return takenResult();
+  if (!needsDeposit && !result.duplicate) {
+    // Confirmation email now, reminder the day before.
+    await emit({
+      name: "booking/confirmed",
+      data: { bookingId: result.bookingId },
+    });
+  }
   if (needsDeposit && !result.duplicate) {
     // Starts the timer that frees the time if the deposit isn't paid.
     await emit({

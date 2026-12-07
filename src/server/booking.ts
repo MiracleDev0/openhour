@@ -9,6 +9,7 @@ import "server-only";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { transition, type BookingStatus } from "@/core/booking-state";
 import type { Database } from "./db";
+import { emit } from "./jobs/client";
 import { booking, bookingEvent, customer } from "./db/schema";
 
 const MINUTE = 60_000;
@@ -194,4 +195,58 @@ export async function expireHoldIfStillHeld(
     });
     return true;
   });
+}
+
+export type CancelResult = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Cancels a held or confirmed booking and records who did it and why. The
+ * cancellation email goes out, and the reminder is called off, once the
+ * change is committed.
+ */
+export async function cancelBooking(
+  db: Database,
+  input: {
+    bookingId: string;
+    /** The booking must belong to this business. */
+    businessId: string;
+    actor: { type: "customer" | "owner" | "staff" | "system"; id?: string };
+    reason?: string;
+  },
+): Promise<CancelResult> {
+  const result = await db.transaction(async (tx): Promise<CancelResult> => {
+    const [b] = await tx
+      .select({ status: booking.status })
+      .from(booking)
+      .where(
+        and(
+          eq(booking.id, input.bookingId),
+          eq(booking.businessId, input.businessId),
+        ),
+      )
+      .for("update");
+    if (!b) return { ok: false, reason: "That booking doesn't exist." };
+    const move = transition(b.status, "cancel");
+    if (!move.ok) return { ok: false, reason: move.reason };
+    await tx
+      .update(booking)
+      .set({ status: move.to, holdExpiresAt: null })
+      .where(eq(booking.id, input.bookingId));
+    await tx.insert(bookingEvent).values({
+      bookingId: input.bookingId,
+      type: "cancelled",
+      fromStatus: move.from,
+      toStatus: move.to,
+      actorType: input.actor.type,
+      actorId: input.actor.id,
+      data: input.reason ? { reason: input.reason } : null,
+    });
+    return { ok: true };
+  });
+  if (result.ok)
+    await emit({
+      name: "booking/cancelled",
+      data: { bookingId: input.bookingId },
+    });
+  return result;
 }

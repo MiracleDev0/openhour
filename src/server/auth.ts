@@ -7,12 +7,9 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "./db";
 import * as schema from "./db/schema";
 
-// BETTER_AUTH_URL in production; Vercel preview deploys fall back to their own URL.
-export const baseURL =
-  process.env.BETTER_AUTH_URL ??
-  (process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : "http://localhost:3000");
+import { siteUrl } from "./site-url";
+
+export const baseURL = siteUrl;
 
 export const auth = betterAuth({
   baseURL,
