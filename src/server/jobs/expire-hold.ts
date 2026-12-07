@@ -21,5 +21,3 @@ export const expireHold = inngest.createFunction(
     return step.run("expire", () => expireHoldIfStillHeld(db, bookingId));
   },
 );
-
-export const functions = [expireHold];

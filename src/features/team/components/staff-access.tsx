@@ -1,4 +1,5 @@
 import { baseURL } from "@/server/auth";
+import { emailsEnabled } from "@/server/jobs/client";
 import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 import { cancelInvite, createInvite, removeAccess } from "../actions";
@@ -50,8 +51,11 @@ export async function StaffAccess({
         <div className="rounded-md border border-held/40 bg-held-tint p-4">
           <p className="text-sm text-held">
             Invite waiting for{" "}
-            <span className="font-medium">{invite.email}</span>. Send them this
-            link. It works until {until}.
+            <span className="font-medium">{invite.email}</span>.{" "}
+            {emailsEnabled()
+              ? "We've emailed them this link; you can also send it yourself."
+              : "Send them this link."}{" "}
+            It works until {until}.
           </p>
           <p className="mt-2 font-mono text-sm break-all text-ink">{link}</p>
           <div className="mt-3 flex flex-wrap gap-2">

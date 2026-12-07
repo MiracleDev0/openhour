@@ -4,7 +4,7 @@ Booking and payments for people who work by the hour. Customers book and pay a d
 
 Built with Next.js, TypeScript and PostgreSQL. The full plan is in [docs/plan.md](docs/plan.md).
 
-> Work in progress: milestone M3 (payments) is done; M4 (emails) is next. A proper README with a live demo comes in M7.
+> Work in progress: milestone M4 (emails). A proper README with a live demo comes in M7.
 
 ## Running it locally
 
@@ -53,6 +53,16 @@ A service with a deposit holds the chosen time for 10 minutes while the customer
 - **Late payments:** if the money arrives after the hold ran out, the booking is confirmed if the time is still free. If someone else has taken it, the deposit is refunded automatically.
 
 [`tests/integration/payments.test.ts`](tests/integration/payments.test.ts) covers each of these against a real database. The end-to-end tests pay through a local Paystack stand-in ([`e2e/paystack-stand-in.mjs`](e2e/paystack-stand-in.mjs)), so CI never needs real keys.
+
+## Emails
+
+Confirmation, reminder, cancellation and staff invite emails are written with React Email and sent through Gmail (an App Password in `GMAIL_USER` / `GMAIL_APP_PASSWORD`). Each is an Inngest function, so a Gmail hiccup is retried rather than lost.
+
+- A confirmed booking starts one run: send the confirmation (with an add-to-calendar file), sleep until 24 hours before the appointment, send the reminder. Cancelling the booking cancels the run.
+- Every send re-reads the booking first, so a cancelled or moved booking never gets a stale reminder, even if the cancellation and the timer cross.
+- A cancellation sends a calendar file with the same event ID, so calendars remove the appointment.
+
+[`tests/integration/notifications.test.ts`](tests/integration/notifications.test.ts) runs the functions with Inngest's test engine against a real database and a fake inbox. Without Gmail configured, emails are skipped and logged.
 
 ## Layout
 

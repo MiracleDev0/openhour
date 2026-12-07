@@ -13,6 +13,18 @@ export type BookingConfirmed = {
   name: "booking/confirmed";
   data: { bookingId: string };
 };
+export type BookingCancelled = {
+  name: "booking/cancelled";
+  /** refundKobo: set when the deposit is going back. */
+  data: { bookingId: string; refundKobo?: number };
+};
+export type StaffInvited = {
+  name: "team/invited";
+  /** The invite link itself never leaves our database. */
+  data: { staffId: string };
+};
+export type AppEvent =
+  BookingHeld | BookingConfirmed | BookingCancelled | StaffInvited;
 
 /**
  * Sends an event after the database work has committed. Never throws: the
@@ -20,7 +32,7 @@ export type BookingConfirmed = {
  * lapsed hold stops blocking its time even if the timer never fires).
  * Without Inngest set up, as in CI's end-to-end tests, it does nothing.
  */
-export async function emit(event: BookingHeld | BookingConfirmed) {
+export async function emit(event: AppEvent) {
   if (!process.env.INNGEST_EVENT_KEY && !process.env.INNGEST_DEV) return;
   try {
     await inngest.send(event);
@@ -28,3 +40,11 @@ export async function emit(event: BookingHeld | BookingConfirmed) {
     console.error("couldn't send event", event.name, error);
   }
 }
+
+/** Whether emails actually go out: Gmail and Inngest are both set up. */
+export const emailsEnabled = () =>
+  !!(
+    process.env.GMAIL_USER &&
+    process.env.GMAIL_APP_PASSWORD &&
+    (process.env.INNGEST_EVENT_KEY || process.env.INNGEST_DEV)
+  );

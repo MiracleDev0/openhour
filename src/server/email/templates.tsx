@@ -1,0 +1,293 @@
+import "server-only";
+// The emails, written with React Email. Plain layout, the app's colours, and
+// a text version of each for clients that don't show HTML.
+import {
+  Body,
+  Button,
+  Container,
+  Head,
+  Heading,
+  Hr,
+  Html,
+  Preview,
+  Section,
+  Text,
+} from "@react-email/components";
+import { render, toPlainText } from "@react-email/render";
+import type { ReactNode } from "react";
+import { formatNaira } from "@/core/money";
+import { formatInstant, zoneCity } from "@/core/time";
+
+const color = {
+  paper: "#f7f5f0",
+  surface: "#ffffff",
+  ink: "#1c1b18",
+  ink2: "#57544c",
+  rule: "#e2ddd2",
+  ledger: "#1f4d3a",
+  held: "#8f530a",
+};
+const font =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+export type BookingEmailData = {
+  businessName: string;
+  businessPhone: string | null;
+  businessAddress: string | null;
+  serviceName: string;
+  staffName: string;
+  customerName: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  priceKobo: number;
+  depositKobo: number;
+  depositPaid: boolean;
+  /** The customer's private booking page. */
+  link: string;
+};
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0];
+
+function Layout({
+  preview,
+  children,
+  footer,
+}: {
+  preview: string;
+  children: ReactNode;
+  footer: string;
+}) {
+  return (
+    <Html lang="en">
+      <Head />
+      <Preview>{preview}</Preview>
+      <Body
+        style={{
+          backgroundColor: color.paper,
+          color: color.ink,
+          fontFamily: font,
+          margin: 0,
+          padding: "24px 0",
+        }}
+      >
+        <Container style={{ maxWidth: 520, padding: "0 20px" }}>
+          {children}
+          <Hr style={{ borderColor: color.rule, margin: "28px 0 12px" }} />
+          <Text style={{ color: color.ink2, fontSize: 12, lineHeight: "18px" }}>
+            {footer}
+          </Text>
+        </Container>
+      </Body>
+    </Html>
+  );
+}
+
+const h1 = {
+  fontFamily: 'Georgia, "Times New Roman", serif',
+  fontSize: 28,
+  fontWeight: 400,
+  lineHeight: "34px",
+  margin: "8px 0 12px",
+};
+const p = { fontSize: 15, lineHeight: "22px", margin: "0 0 12px" };
+const label = {
+  color: color.ink2,
+  fontSize: 13,
+  margin: "0 0 2px",
+  lineHeight: "18px",
+};
+const value = { fontSize: 15, margin: "0 0 12px", lineHeight: "22px" };
+const button = {
+  backgroundColor: color.ink,
+  borderRadius: 4,
+  color: color.paper,
+  display: "inline-block",
+  fontSize: 15,
+  fontWeight: 600,
+  padding: "12px 20px",
+  textDecoration: "none",
+};
+
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <>
+      <Text style={label}>{name}</Text>
+      <Text style={value}>{children}</Text>
+    </>
+  );
+}
+
+function Details({ b, accent }: { b: BookingEmailData; accent: string }) {
+  const rest = b.priceKobo - b.depositKobo;
+  return (
+    <Section
+      style={{
+        backgroundColor: color.surface,
+        border: `1px solid ${color.rule}`,
+        borderLeft: `4px solid ${accent}`,
+        borderRadius: 6,
+        padding: "16px 20px 4px",
+        margin: "16px 0 20px",
+      }}
+    >
+      <Row name="When">
+        {formatInstant(b.startsAt, b.timezone, "long")}
+        <br />
+        {formatInstant(b.startsAt, b.timezone)}–
+        {formatInstant(b.endsAt, b.timezone)} ({zoneCity(b.timezone)} time)
+      </Row>
+      <Row name="What">
+        {b.serviceName} with {b.staffName}
+      </Row>
+      <Row name="Where">
+        {b.businessName}
+        {b.businessAddress ? (
+          <>
+            <br />
+            {b.businessAddress}
+          </>
+        ) : null}
+      </Row>
+      <Row name="Price">
+        {!b.depositKobo
+          ? `${formatNaira(b.priceKobo)}, paid there`
+          : `${formatNaira(b.depositKobo)} deposit${b.depositPaid ? " paid" : ""}${rest > 0 ? `, ${formatNaira(rest)} there` : ""}`}
+      </Row>
+    </Section>
+  );
+}
+
+const contactLine = (b: BookingEmailData) =>
+  b.businessPhone
+    ? `Need to change or cancel? Call ${b.businessName} on ${b.businessPhone}.`
+    : `Need to change or cancel? Contact ${b.businessName}.`;
+
+const footerFor = (b: BookingEmailData) =>
+  `You're getting this because you booked with ${b.businessName} on OpenHour. Your booking page has the details at any time.`;
+
+export function BookingConfirmedEmail({ b }: { b: BookingEmailData }) {
+  const when = `${formatInstant(b.startsAt, b.timezone, "long")} at ${formatInstant(b.startsAt, b.timezone)}`;
+  return (
+    <Layout preview={`${b.serviceName} on ${when}`} footer={footerFor(b)}>
+      <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
+        Booking confirmed
+      </Text>
+      <Heading as="h1" style={h1}>
+        You&apos;re booked, {firstName(b.customerName)}.
+      </Heading>
+      <Text style={p}>
+        {b.businessName} is expecting you on {when}. The attached file adds it
+        to your calendar.
+      </Text>
+      <Details b={b} accent={color.ledger} />
+      <Button href={b.link} style={button}>
+        View your booking
+      </Button>
+      <Text style={{ ...p, marginTop: 20 }}>{contactLine(b)}</Text>
+    </Layout>
+  );
+}
+
+export function BookingReminderEmail({ b }: { b: BookingEmailData }) {
+  const time = formatInstant(b.startsAt, b.timezone);
+  return (
+    <Layout
+      preview={`${b.serviceName} at ${time}, ${formatInstant(b.startsAt, b.timezone, "long")}`}
+      footer={footerFor(b)}
+    >
+      <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
+        Reminder
+      </Text>
+      <Heading as="h1" style={h1}>
+        See you soon, {firstName(b.customerName)}.
+      </Heading>
+      <Text style={p}>
+        Your {b.serviceName} with {b.staffName} is at {time} on{" "}
+        {formatInstant(b.startsAt, b.timezone, "long")}.
+      </Text>
+      <Details b={b} accent={color.ledger} />
+      <Button href={b.link} style={button}>
+        View your booking
+      </Button>
+      <Text style={{ ...p, marginTop: 20 }}>{contactLine(b)}</Text>
+    </Layout>
+  );
+}
+
+export function BookingCancelledEmail({
+  b,
+  refundKobo,
+}: {
+  b: BookingEmailData;
+  /** Set when the deposit is going back. */
+  refundKobo?: number;
+}) {
+  return (
+    <Layout
+      preview={`Your ${b.serviceName} booking with ${b.businessName} is cancelled`}
+      footer={footerFor(b)}
+    >
+      <Text style={{ ...label, color: color.held, fontWeight: 600 }}>
+        Cancelled
+      </Text>
+      <Heading as="h1" style={h1}>
+        Your booking is cancelled.
+      </Heading>
+      <Text style={p}>
+        {firstName(b.customerName)}, your {b.serviceName} with {b.businessName}{" "}
+        on {formatInstant(b.startsAt, b.timezone, "long")} at{" "}
+        {formatInstant(b.startsAt, b.timezone)} won&apos;t go ahead.
+        {refundKobo
+          ? ` Your ${formatNaira(refundKobo)} deposit is being refunded; it can take a few days to show.`
+          : ""}
+      </Text>
+      <Details b={b} accent={color.held} />
+      <Text style={p}>
+        {b.businessPhone
+          ? `Questions? Call ${b.businessName} on ${b.businessPhone}.`
+          : `Questions? Contact ${b.businessName}.`}
+      </Text>
+    </Layout>
+  );
+}
+
+export type InviteEmailData = {
+  businessName: string;
+  inviterName: string;
+  staffName: string;
+  link: string;
+  expiresAt: Date;
+  timezone: string;
+};
+
+export function StaffInviteEmail({ i }: { i: InviteEmailData }) {
+  const until = formatInstant(i.expiresAt, i.timezone, "long");
+  return (
+    <Layout
+      preview={`${i.inviterName} invited you to ${i.businessName} on OpenHour`}
+      footer={`${i.inviterName} sent this from OpenHour. If you weren't expecting it, you can ignore it.`}
+    >
+      <Heading as="h1" style={h1}>
+        Join {i.businessName} on OpenHour
+      </Heading>
+      <Text style={p}>
+        Hi {firstName(i.staffName)}, {i.inviterName} has invited you to see your
+        bookings and hours at {i.businessName}.
+      </Text>
+      <Button href={i.link} style={button}>
+        Accept invite
+      </Button>
+      <Text style={{ ...p, marginTop: 20, color: color.ink2, fontSize: 13 }}>
+        The link works until {until}. Sign in or create an account with this
+        email address to accept it.
+      </Text>
+    </Layout>
+  );
+}
+
+/** HTML and a plain-text version of an email. */
+export async function renderEmail(node: ReactNode) {
+  const html = await render(node);
+  return { html, text: toPlainText(html) };
+}

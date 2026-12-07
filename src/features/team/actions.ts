@@ -2,7 +2,7 @@
 
 // Team invites. An invite is a link with a long random token; the person must
 // sign in with the invited email to use it, so a forwarded link is useless to
-// anyone else. Emails come in M4; for now the owner copies the link.
+// anyone else. The link is emailed to them, and the owner can copy it too.
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
@@ -11,6 +11,7 @@ import { z } from "zod";
 import { isUuid } from "@/features/business/queries";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
 import { getBusinessContext, requireOwner } from "@/server/authz";
+import { emit } from "@/server/jobs/client";
 import { db } from "@/server/db";
 import {
   invitation,
@@ -112,6 +113,7 @@ export async function createInvite(
     };
   }
 
+  await emit({ name: "team/invited", data: { staffId } });
   refresh();
   return { saved: true };
 }

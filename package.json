@@ -23,6 +23,8 @@
   "dependencies": {
     "@neon/config": "^1.14.17",
     "@neon/env": "^2.1.20",
+    "@react-email/components": "^1.0.12",
+    "@react-email/render": "^2.3.1",
     "@vercel/functions": "^3.12.1",
     "better-auth": "^1.7.29",
     "class-variance-authority": "^0.7.1",
@@ -30,6 +32,7 @@
     "drizzle-orm": "^0.45.4",
     "inngest": "^4.27.0",
     "next": "16.5.0",
+    "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
@@ -41,9 +44,11 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@inngest/test": "^1.0.0",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",

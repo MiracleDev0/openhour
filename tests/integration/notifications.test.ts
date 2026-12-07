@@ -1,0 +1,354 @@
+// Emails against a real Postgres (docs/plan.md M4): a confirmed booking gets
+// a confirmation now and a reminder 24 hours before; cancelling stops the
+// reminder and sends a cancellation. Gmail is a fake inbox; the Inngest
+// functions run under Inngest's own test engine.
+import { randomBytes, randomUUID } from "node:crypto";
+import { InngestTestEngine } from "@inngest/test";
+import { and, eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bookSlot, cancelBooking, type BookSlotInput } from "@/server/booking";
+import type { Database } from "@/server/db";
+import * as schema from "@/server/db/schema";
+import type { Email, Mailer } from "@/server/email/mailer";
+import {
+  notificationFunctions,
+  REMINDER_BEFORE_MS,
+} from "@/server/jobs/notifications";
+
+const {
+  booking,
+  bookingEvent,
+  business,
+  customer,
+  invitation,
+  organization,
+  service,
+  staff,
+  staffInvitation,
+  user,
+} = schema;
+
+const url = process.env.DATABASE_URL;
+const pool = url ? new Pool({ connectionString: url, max: 10 }) : null;
+const db = pool ? (drizzle(pool, { schema }) as Database) : null;
+
+const businessId = randomUUID();
+const ownerId = `owner-${randomUUID()}`;
+let ada = "";
+let svc: BookSlotInput["service"];
+
+/** A fake Gmail that keeps what it's given. */
+function inbox() {
+  const sent: Email[] = [];
+  const mailer: Mailer = {
+    async send(email) {
+      sent.push(email);
+      return { sent: true };
+    },
+  };
+  return { sent, mailer };
+}
+
+function engines(mailer: Mailer) {
+  const [emails, cancellation, invite] = notificationFunctions({
+    db: db!,
+    mailer,
+  });
+  return {
+    emails: new InngestTestEngine({ function: emails }),
+    cancellation: new InngestTestEngine({ function: cancellation }),
+    invite: new InngestTestEngine({ function: invite }),
+  };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+let n = 0;
+async function confirmedBooking(startsIn: number) {
+  n += 1;
+  const start = new Date(Date.now() + startsIn);
+  start.setUTCSeconds(0, 0);
+  const result = await bookSlot(db!, {
+    businessId,
+    staffId: ada,
+    service: svc,
+    start,
+    customer: {
+      name: `Kemi Ade${n}`,
+      email: `kemi-${n}@example.com`,
+      phone: "0803 123 4567",
+    },
+    status: "confirmed",
+    manageTokenHash: randomUUID(),
+    idempotencyKey: randomUUID(),
+    source: { via: "notifications-test" },
+  });
+  if (!result.ok) throw new Error("couldn't book");
+  return { bookingId: result.bookingId, start };
+}
+
+const confirmedEvent = (bookingId: string) =>
+  [{ name: "booking/confirmed", data: { bookingId } }] as [
+    { name: string; data: { bookingId: string } },
+  ];
+
+/** The test engine would really wait; skip the 24-hour sleep. */
+const skipSleep = { id: "wait-for-reminder", handler: () => undefined };
+
+const eventTypes = async (bookingId: string) =>
+  (
+    await db!
+      .select({ type: bookingEvent.type })
+      .from(bookingEvent)
+      .where(eq(bookingEvent.bookingId, bookingId))
+  ).map((e) => e.type);
+
+describe.skipIf(!db)("booking emails against a real database", () => {
+  beforeAll(async () => {
+    await db!.insert(organization).values({
+      id: businessId,
+      name: "Gracey",
+      slug: `gracey-${businessId.slice(0, 8)}`,
+    });
+    await db!.insert(business).values({
+      id: businessId,
+      phone: "0913 093 0145",
+      address: "12 Allen Avenue, Ikeja",
+    });
+    await db!.insert(user).values({
+      id: ownerId,
+      name: "Grace Bello",
+      email: `owner-${businessId}@example.com`,
+    });
+    const [a] = await db!
+      .insert(staff)
+      .values({ businessId, displayName: "Ada" })
+      .returning({ id: staff.id });
+    ada = a.id;
+    const [s] = await db!
+      .insert(service)
+      .values({
+        businessId,
+        name: "Silk press",
+        durationMin: 60,
+        priceKobo: 3_500_000,
+      })
+      .returning();
+    svc = s;
+  });
+
+  afterAll(async () => {
+    if (!db) return;
+    await db.delete(booking).where(eq(booking.businessId, businessId));
+    await db.delete(customer).where(eq(customer.businessId, businessId));
+    await db.delete(organization).where(eq(organization.id, businessId));
+    await db.delete(user).where(inArray(user.id, [ownerId]));
+    await pool!.end();
+  });
+
+  it("confirms now and reminds 24 hours before", async () => {
+    const { bookingId, start } = await confirmedBooking(3 * DAY);
+    const { sent, mailer } = inbox();
+    const { emails } = engines(mailer);
+
+    const { result, ctx } = await emails.execute({
+      events: confirmedEvent(bookingId),
+      steps: [skipSleep],
+    });
+
+    expect(result).toEqual({ reminder: "sent" });
+    expect(ctx.step.sleepUntil).toHaveBeenCalledWith(
+      "wait-for-reminder",
+      new Date(start.getTime() - REMINDER_BEFORE_MS),
+    );
+    expect(sent.map((e) => e.subject)).toEqual([
+      "Booked: Silk press at Gracey",
+      "Reminder: Silk press at Gracey",
+    ]);
+
+    const [confirmation] = sent;
+    expect(confirmation.to).toBe(`kemi-${n}@example.com`);
+    expect(confirmation.fromName).toBe("Gracey");
+    expect(confirmation.text).toMatch(/You're booked, Kemi\./i);
+    expect(confirmation.text).toContain("12 Allen Avenue, Ikeja");
+    expect(confirmation.html).toMatch(/\/gracey-[\w-]+\/booked\/[\w-]{40,}/);
+    const ics = confirmation.attachments?.[0];
+    expect(ics?.filename).toBe("booking.ics");
+    expect(ics?.content).toContain(`UID:${bookingId}@openhour`);
+    expect(ics?.content).toContain("METHOD:PUBLISH");
+
+    expect(await eventTypes(bookingId)).toEqual(
+      expect.arrayContaining(["confirmation_email", "reminder_email"]),
+    );
+  });
+
+  it("skips the reminder when the booking is less than a day away", async () => {
+    const { bookingId } = await confirmedBooking(3 * 60 * 60 * 1000);
+    const { sent, mailer } = inbox();
+    const { emails } = engines(mailer);
+
+    const { result, ctx } = await emails.execute({
+      events: confirmedEvent(bookingId),
+    });
+    expect(result).toEqual({ reminder: "too soon" });
+    expect(ctx.step.sleepUntil).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("doesn't remind about a booking cancelled while waiting", async () => {
+    const { bookingId, start } = await confirmedBooking(4 * DAY);
+    const { sent, mailer } = inbox();
+    const { emails } = engines(mailer);
+
+    // The confirmation went out days ago; then the customer cancelled.
+    expect(
+      await cancelBooking(db!, {
+        bookingId,
+        businessId,
+        actor: { type: "customer" },
+      }),
+    ).toEqual({ ok: true });
+    const { result } = await emails.execute({
+      events: confirmedEvent(bookingId),
+      steps: [
+        {
+          id: "send-confirmation",
+          handler: () => ({ startsAt: start.toISOString(), sent: true }),
+        },
+        skipSleep,
+      ],
+    });
+    expect(result).toEqual({ reminder: "no longer needed" });
+    expect(sent).toEqual([]);
+  });
+
+  it("doesn't send the old reminder for a booking that moved", async () => {
+    const { bookingId, start } = await confirmedBooking(5 * DAY);
+    const { sent, mailer } = inbox();
+    const { emails } = engines(mailer);
+    const moved = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+    await db!
+      .update(booking)
+      .set({
+        startsAt: moved,
+        endsAt: new Date(moved.getTime() + 60 * 60 * 1000),
+        blocked: {
+          start: moved,
+          end: new Date(moved.getTime() + 60 * 60 * 1000),
+        },
+      })
+      .where(eq(booking.id, bookingId));
+
+    const { result } = await emails.execute({
+      events: confirmedEvent(bookingId),
+      steps: [
+        {
+          id: "send-confirmation",
+          handler: () => ({ startsAt: start.toISOString(), sent: true }),
+        },
+        skipSleep,
+      ],
+    });
+    expect(result).toEqual({ reminder: "no longer needed" });
+    expect(sent).toEqual([]);
+  });
+
+  it("cancelling sends a cancellation that removes the calendar event", async () => {
+    const { bookingId } = await confirmedBooking(6 * DAY);
+    const { sent, mailer } = inbox();
+    const { cancellation } = engines(mailer);
+
+    await cancelBooking(db!, {
+      bookingId,
+      businessId,
+      actor: { type: "owner", id: ownerId },
+      reason: "Stylist is ill",
+    });
+    await cancellation.execute({
+      events: [{ name: "booking/cancelled", data: { bookingId } }],
+    });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe("Cancelled: Silk press at Gracey");
+    expect(sent[0].attachments?.[0].content).toContain("METHOD:CANCEL");
+    expect(sent[0].attachments?.[0].content).toContain(
+      `UID:${bookingId}@openhour`,
+    );
+    const [history] = await db!
+      .select({ data: bookingEvent.data, actor: bookingEvent.actorType })
+      .from(bookingEvent)
+      .where(
+        and(
+          eq(bookingEvent.type, "cancelled"),
+          eq(bookingEvent.bookingId, bookingId),
+        ),
+      );
+    expect(history).toEqual({
+      data: { reason: "Stylist is ill" },
+      actor: "owner",
+    });
+  });
+
+  it("won't cancel twice, or another business's booking", async () => {
+    const { bookingId } = await confirmedBooking(7 * DAY);
+    expect(
+      await cancelBooking(db!, {
+        bookingId,
+        businessId: randomUUID(),
+        actor: { type: "owner" },
+      }),
+    ).toEqual({ ok: false, reason: "That booking doesn't exist." });
+    expect(
+      (
+        await cancelBooking(db!, {
+          bookingId,
+          businessId,
+          actor: { type: "owner" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      await cancelBooking(db!, {
+        bookingId,
+        businessId,
+        actor: { type: "owner" },
+      }),
+    ).toEqual({ ok: false, reason: "This booking was cancelled." });
+  });
+
+  it("emails a staff invite with a working link", async () => {
+    const [person] = await db!
+      .insert(staff)
+      .values({ businessId, displayName: "Bola Ade" })
+      .returning({ id: staff.id });
+    const token = randomBytes(24).toString("base64url");
+    await db!.insert(invitation).values({
+      id: token,
+      organizationId: businessId,
+      email: "bola@example.com",
+      role: "member",
+      status: "pending",
+      expiresAt: new Date(Date.now() + 7 * DAY),
+      inviterId: ownerId,
+    });
+    await db!
+      .insert(staffInvitation)
+      .values({ invitationId: token, staffId: person.id });
+
+    const { sent, mailer } = inbox();
+    const { invite } = engines(mailer);
+    const { result } = await invite.execute({
+      events: [{ name: "team/invited", data: { staffId: person.id } }],
+    });
+
+    expect(result).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("bola@example.com");
+    expect(sent[0].subject).toBe(
+      "Grace Bello invited you to Gracey on OpenHour",
+    );
+    expect(sent[0].html).toContain(`/invite/${token}`);
+    expect(sent[0].text).toContain("Hi Bola");
+  });
+});
