@@ -18,6 +18,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { BOOKING_STATUSES, type BookingStatus } from "@/core/booking-state";
 import { invitation, organization, user } from "./auth";
 
 const createdAt = () =>
@@ -244,15 +245,7 @@ export const customer = pgTable(
   ],
 );
 
-export const BOOKING_STATUSES = [
-  "held",
-  "confirmed",
-  "completed",
-  "no_show",
-  "cancelled",
-  "expired",
-] as const;
-export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+export { BOOKING_STATUSES, type BookingStatus };
 
 /**
  * An appointment. `blocked` is the time it takes up for the staff member,

@@ -1,0 +1,161 @@
+import "server-only";
+// Writing a booking. Kept apart from the Server Action so the race test can
+// call it directly, many times at once, against a real database.
+//
+// Correctness doesn't depend on checking availability first: the
+// booking_no_overlap exclusion constraint refuses a second held or confirmed
+// booking for the same person and time, and the unique idempotency key makes
+// a retried request find the first booking instead of making another.
+import { and, eq, lte, sql } from "drizzle-orm";
+import { transition, type BookingStatus } from "@/core/booking-state";
+import type { Database } from "./db";
+import { booking, bookingEvent, customer } from "./db/schema";
+
+const MINUTE = 60_000;
+
+export type BookSlotInput = {
+  businessId: string;
+  staffId: string;
+  service: {
+    id: string;
+    durationMin: number;
+    bufferBeforeMin: number;
+    bufferAfterMin: number;
+    priceKobo: number;
+    depositKobo: number;
+  };
+  start: Date;
+  customer: { name: string; email: string; phone: string };
+  /** "confirmed" when nothing is owed; "held" while a deposit is paid. */
+  status: Extract<BookingStatus, "held" | "confirmed">;
+  /** For held bookings: when the hold runs out. */
+  holdExpiresAt?: Date;
+  manageTokenHash: string;
+  idempotencyKey: string;
+  /** Recorded in the booking's history. */
+  source: Record<string, unknown>;
+  now?: Date;
+};
+
+export type BookSlotResult =
+  | { ok: true; bookingId: string; duplicate: boolean }
+  | { ok: false; reason: "taken" };
+
+/** Postgres error code, looking through Drizzle's wrapper. */
+function pgCode(error: unknown): { code?: string; constraint?: string } {
+  const cause = (error as { cause?: unknown })?.cause ?? error;
+  return (cause ?? {}) as { code?: string; constraint?: string };
+}
+
+/** Holds whose time ran out stop blocking the slot, even if the timer is late (plan §7.2). */
+async function expireLapsedHolds(
+  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  staffId: string,
+  now: Date,
+) {
+  const lapsed = await tx
+    .update(booking)
+    .set({ status: "expired" })
+    .where(
+      and(
+        eq(booking.staffId, staffId),
+        eq(booking.status, "held"),
+        lte(booking.holdExpiresAt, now),
+      ),
+    )
+    .returning({ id: booking.id });
+  if (!lapsed.length) return;
+  const move = transition("held", "expire");
+  if (!move.ok) return;
+  await tx.insert(bookingEvent).values(
+    lapsed.map((b) => ({
+      bookingId: b.id,
+      type: "expired",
+      fromStatus: move.from,
+      toStatus: move.to,
+      actorType: "system",
+      data: { reason: "hold ran out" },
+    })),
+  );
+}
+
+export async function bookSlot(
+  db: Database,
+  input: BookSlotInput,
+): Promise<BookSlotResult> {
+  const now = input.now ?? new Date();
+  const { service: svc, start } = input;
+  const ends = new Date(start.getTime() + svc.durationMin * MINUTE);
+  const email = input.customer.email.trim().toLowerCase();
+
+  try {
+    const bookingId = await db.transaction(async (tx) => {
+      await expireLapsedHolds(tx, input.staffId, now);
+
+      await tx
+        .insert(customer)
+        .values({ businessId: input.businessId, ...input.customer, email })
+        .onConflictDoNothing();
+      const [person] = await tx
+        .update(customer)
+        .set({ name: input.customer.name, phone: input.customer.phone })
+        .where(
+          and(
+            eq(customer.businessId, input.businessId),
+            sql`lower(${customer.email}) = ${email}`,
+          ),
+        )
+        .returning({ id: customer.id });
+
+      const [created] = await tx
+        .insert(booking)
+        .values({
+          businessId: input.businessId,
+          staffId: input.staffId,
+          serviceId: svc.id,
+          customerId: person.id,
+          startsAt: start,
+          endsAt: ends,
+          blocked: {
+            start: new Date(start.getTime() - svc.bufferBeforeMin * MINUTE),
+            end: new Date(ends.getTime() + svc.bufferAfterMin * MINUTE),
+          },
+          status: input.status,
+          holdExpiresAt: input.status === "held" ? input.holdExpiresAt : null,
+          priceKobo: svc.priceKobo,
+          depositKobo: svc.depositKobo,
+          manageTokenHash: input.manageTokenHash,
+          idempotencyKey: input.idempotencyKey,
+        })
+        .returning({ id: booking.id });
+
+      await tx.insert(bookingEvent).values({
+        bookingId: created.id,
+        type: "created",
+        toStatus: input.status,
+        actorType: "customer",
+        actorId: person.id,
+        data: input.source,
+      });
+      return created.id;
+    });
+    return { ok: true, bookingId, duplicate: false };
+  } catch (error) {
+    const pg = pgCode(error);
+    if (pg.code === "23P01") return { ok: false, reason: "taken" };
+    if (pg.code === "23505" && pg.constraint === "booking_idempotency_unique") {
+      const [existing] = await db
+        .select({ id: booking.id })
+        .from(booking)
+        .where(
+          and(
+            eq(booking.businessId, input.businessId),
+            eq(booking.idempotencyKey, input.idempotencyKey),
+          ),
+        );
+      if (existing)
+        return { ok: true, bookingId: existing.id, duplicate: true };
+    }
+    throw error;
+  }
+}
