@@ -159,3 +159,39 @@ export async function bookSlot(
     throw error;
   }
 }
+
+/**
+ * The hold timer's job: expire one booking if it's still held and its time
+ * has run out. Does nothing if it was paid, cancelled or already expired.
+ */
+export async function expireHoldIfStillHeld(
+  db: Database,
+  bookingId: string,
+  now = new Date(),
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [lapsed] = await tx
+      .update(booking)
+      .set({ status: "expired" })
+      .where(
+        and(
+          eq(booking.id, bookingId),
+          eq(booking.status, "held"),
+          lte(booking.holdExpiresAt, now),
+        ),
+      )
+      .returning({ id: booking.id });
+    if (!lapsed) return false;
+    const move = transition("held", "expire");
+    if (!move.ok) return false;
+    await tx.insert(bookingEvent).values({
+      bookingId,
+      type: "expired",
+      fromStatus: move.from,
+      toStatus: move.to,
+      actorType: "system",
+      data: { reason: "hold ran out", via: "timer" },
+    });
+    return true;
+  });
+}

@@ -14,6 +14,7 @@ import { fieldErrors, formText, type FormState } from "@/lib/form";
 import { bookSlot } from "@/server/booking";
 import { db } from "@/server/db";
 import { booking, payment } from "@/server/db/schema";
+import { emit } from "@/server/jobs/client";
 import { paystack } from "@/server/paystack";
 import { settlePayment, startCheckout } from "@/server/payments";
 import {
@@ -133,6 +134,7 @@ export async function createBooking(
     return takenResult();
   }
 
+  const holdExpiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000);
   let result;
   try {
     result = await bookSlot(db, {
@@ -144,7 +146,7 @@ export async function createBooking(
       ...(needsDeposit
         ? {
             status: "held" as const,
-            holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
+            holdExpiresAt,
           }
         : { status: "confirmed" as const }),
       manageTokenHash: hashToken(token),
@@ -156,6 +158,16 @@ export async function createBooking(
     return { values, formError: UNAVAILABLE };
   }
   if (!result.ok) return takenResult();
+  if (needsDeposit && !result.duplicate) {
+    // Starts the timer that frees the time if the deposit isn't paid.
+    await emit({
+      name: "booking/held",
+      data: {
+        bookingId: result.bookingId,
+        holdExpiresAt: holdExpiresAt.toISOString(),
+      },
+    });
+  }
 
   redirect(done);
 }

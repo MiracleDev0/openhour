@@ -5,7 +5,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bookSlot, type BookSlotInput } from "@/server/booking";
+import {
+  bookSlot,
+  expireHoldIfStillHeld,
+  type BookSlotInput,
+} from "@/server/booking";
 import type { Database } from "@/server/db";
 import * as schema from "@/server/db/schema";
 
@@ -199,6 +203,60 @@ describe.skipIf(!db)("booking against a real database", () => {
       .set({ status: "cancelled" })
       .where(inArray(booking.id, [first.ok ? first.bookingId : ""]));
     expect((await bookSlot(db!, attempt({ start }))).ok).toBe(true);
+  });
+
+  it("lets the hold timer expire an unpaid hold, once", async () => {
+    const held = await bookSlot(
+      db!,
+      attempt({
+        start: at(20),
+        status: "held",
+        holdExpiresAt: new Date(Date.now() + 10 * 60_000),
+      }),
+    );
+    if (!held.ok) throw new Error("couldn't hold");
+
+    // Too early: the hold is still running.
+    expect(await expireHoldIfStillHeld(db!, held.bookingId)).toBe(false);
+    const later = new Date(Date.now() + 11 * 60_000);
+    expect(await expireHoldIfStillHeld(db!, held.bookingId, later)).toBe(true);
+    // A retry of the same timer step changes nothing.
+    expect(await expireHoldIfStillHeld(db!, held.bookingId, later)).toBe(false);
+
+    const [row] = await db!
+      .select({ status: booking.status })
+      .from(booking)
+      .where(eq(booking.id, held.bookingId));
+    expect(row.status).toBe("expired");
+    const history = await db!
+      .select({ type: bookingEvent.type })
+      .from(bookingEvent)
+      .where(eq(bookingEvent.bookingId, held.bookingId));
+    expect(history.filter((e) => e.type === "expired")).toHaveLength(1);
+  });
+
+  it("leaves a booking alone if it was paid before the timer fired", async () => {
+    const held = await bookSlot(
+      db!,
+      attempt({
+        start: at(22),
+        status: "held",
+        holdExpiresAt: new Date(Date.now() + 10 * 60_000),
+      }),
+    );
+    if (!held.ok) throw new Error("couldn't hold");
+    await db!
+      .update(booking)
+      .set({ status: "confirmed", holdExpiresAt: null })
+      .where(eq(booking.id, held.bookingId));
+
+    const later = new Date(Date.now() + 11 * 60_000);
+    expect(await expireHoldIfStillHeld(db!, held.bookingId, later)).toBe(false);
+    const [row] = await db!
+      .select({ status: booking.status })
+      .from(booking)
+      .where(eq(booking.id, held.bookingId));
+    expect(row.status).toBe("confirmed");
   });
 
   it("keeps one customer record per email, whatever the capitals", async () => {

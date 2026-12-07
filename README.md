@@ -4,7 +4,7 @@ Booking and payments for people who work by the hour. Customers book and pay a d
 
 Built with Next.js, TypeScript and PostgreSQL. The full plan is in [docs/plan.md](docs/plan.md).
 
-> Work in progress: milestone M3 (payments). A proper README with a live demo comes in M7.
+> Work in progress: milestone M3 (payments) is done; M4 (emails) is next. A proper README with a live demo comes in M7.
 
 ## Running it locally
 
@@ -49,6 +49,7 @@ A service with a deposit holds the chosen time for 10 minutes while the customer
 
 - **Webhook:** `/api/webhooks/paystack` checks the HMAC-SHA512 signature against the raw body before reading anything, and records each event under a unique key, so a repeated delivery does nothing.
 - **Trust Paystack, not the browser:** the webhook and the customer's return from checkout both end in one function, [`settlePayment`](src/server/payments.ts), which asks Paystack's verify endpoint for the amount and currency before confirming. Running it twice, or both ways at once, settles once.
+- **Hold timer:** an [Inngest](https://www.inngest.com) function sleeps until the hold runs out, then expires the booking if it wasn't paid; paying cancels the wait. If the timer is late, nothing is blocked meanwhile: availability ignores lapsed holds, and the next booking clears them in its own transaction. Run `pnpm jobs:dev` beside `pnpm dev` (with `INNGEST_DEV=1`) to see it locally.
 - **Late payments:** if the money arrives after the hold ran out, the booking is confirmed if the time is still free. If someone else has taken it, the deposit is refunded automatically.
 
 [`tests/integration/payments.test.ts`](tests/integration/payments.test.ts) covers each of these against a real database. The end-to-end tests pay through a local Paystack stand-in ([`e2e/paystack-stand-in.mjs`](e2e/paystack-stand-in.mjs)), so CI never needs real keys.
