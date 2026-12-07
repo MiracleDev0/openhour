@@ -324,3 +324,64 @@ export const bookingEvent = pgTable(
   },
   (t) => [index("booking_event_booking_idx").on(t.bookingId, t.at)],
 );
+
+export const PAYMENT_STATUSES = [
+  "pending", // checkout started, nothing paid yet
+  "success", // paid, and the booking holds it
+  "failed",
+  "refund_due", // paid, but the booking couldn't be kept; refund not yet sent
+  "refunded",
+] as const;
+
+/** One Paystack transaction for a booking's deposit. */
+export const payment = pgTable(
+  "payment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id, { onDelete: "restrict" }),
+    /** Our reference, sent to Paystack and echoed back in webhooks. */
+    reference: text("reference").notNull(),
+    amountKobo: integer("amount_kobo").notNull(),
+    status: text("status", { enum: PAYMENT_STATUSES })
+      .notNull()
+      .default("pending"),
+    /** Checkout link and what Paystack said when it was paid or refunded. */
+    providerData: jsonb("provider_data")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("payment_reference_unique").on(t.reference),
+    index("payment_booking_idx").on(t.bookingId),
+    check(
+      "payment_status_check",
+      sql`${t.status} in ('pending', 'success', 'failed', 'refund_due', 'refunded')`,
+    ),
+    check("payment_amount_check", sql`${t.amountKobo} > 0`),
+  ],
+);
+
+/**
+ * Every webhook delivery we've accepted. The unique key makes a repeated
+ * delivery of the same event a no-op (plan §7.4).
+ */
+export const webhookEvent = pgTable(
+  "webhook_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    eventKey: text("event_key").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** Set once handled; an unprocessed row is retried on the next delivery. */
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("webhook_event_unique").on(t.provider, t.eventKey)],
+);
