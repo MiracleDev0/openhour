@@ -9,6 +9,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { transition } from "@/core/booking-state";
 import type { Database } from "./db";
 import { booking, bookingEvent, payment, webhookEvent } from "./db/schema";
+import { emit } from "./jobs/client";
 import { isSignedByPaystack, type Paystack } from "./paystack";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -190,6 +191,17 @@ export async function settlePayment(
     return "refund" as const;
   });
 
+  if (outcome === "confirmed") {
+    // After the commit: stops the hold timer for this booking.
+    const [paidFor] = await db
+      .select({ bookingId: payment.bookingId })
+      .from(payment)
+      .where(eq(payment.reference, reference));
+    await emit({
+      name: "booking/confirmed",
+      data: { bookingId: paidFor.bookingId },
+    });
+  }
   if (outcome !== "refund") return outcome;
   await refundPayment(db, paystack, reference);
   return "refunded";

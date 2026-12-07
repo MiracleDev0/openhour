@@ -1,0 +1,30 @@
+import "server-only";
+// Background work runs on Inngest: durable timers and retries with no worker
+// to host (docs/plan.md §5). Locally, run `pnpm jobs:dev` for the dev server.
+import { Inngest } from "inngest";
+
+export const inngest = new Inngest({ id: "openhour" });
+
+export type BookingHeld = {
+  name: "booking/held";
+  data: { bookingId: string; holdExpiresAt: string };
+};
+export type BookingConfirmed = {
+  name: "booking/confirmed";
+  data: { bookingId: string };
+};
+
+/**
+ * Sends an event after the database work has committed. Never throws: the
+ * events tidy up and notify, but nothing's correctness depends on them (a
+ * lapsed hold stops blocking its time even if the timer never fires).
+ * Without Inngest set up, as in CI's end-to-end tests, it does nothing.
+ */
+export async function emit(event: BookingHeld | BookingConfirmed) {
+  if (!process.env.INNGEST_EVENT_KEY && !process.env.INNGEST_DEV) return;
+  try {
+    await inngest.send(event);
+  } catch (error) {
+    console.error("couldn't send event", event.name, error);
+  }
+}
