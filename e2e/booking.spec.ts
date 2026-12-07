@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { Pool } from "pg";
 import {
   button,
   expectAccessible,
@@ -217,4 +218,47 @@ test("the payment webhook refuses unsigned requests", async ({ request }) => {
     data: { event: "charge.success", data: { reference: "oh-anything" } },
   });
   expect(res.status()).toBe(401);
+});
+
+test("when a hold runs out, the customer goes straight back to that service's times", async ({
+  page,
+  browser,
+}) => {
+  const { slug } = await onboardedOwner(page);
+  await page.goto("/dashboard/services/new");
+  await field(page, "Service").fill("Bridal styling");
+  await field(page, "Price (₦)").fill("100000");
+  await field(page, "Deposit (₦, optional)").fill("20000");
+  await button(page, "Add service").click();
+  await expect(page).toHaveURL(/\/dashboard\/services$/);
+
+  const customer = await customerPage(browser);
+  await customer.goto(`/${slug}`);
+  await customer.getByRole("link", { name: "Book Bridal styling" }).click();
+  await customer
+    .locator('a[href*="/details?"]')
+    .filter({ visible: true })
+    .first()
+    .click();
+  await fillDetails(customer, "Kemi Ade");
+  await button(customer, "Continue to payment").click();
+  await expect(heading(customer, "One last step, Kemi.")).toBeVisible();
+
+  // Ten minutes pass without paying.
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  await pool.query(
+    `update booking set hold_expires_at = now() - interval '1 minute'
+     where manage_token_hash = encode(sha256($1::bytea), 'hex')`,
+    [customer.url().split("/").at(-1)],
+  );
+  await pool.end();
+
+  await customer.reload();
+  await expect(heading(customer, "Your hold ran out.")).toBeVisible();
+  await expect(customer.getByText("Nothing was charged.")).toBeVisible();
+  await expectAccessible(customer);
+  await customer.getByRole("link", { name: "Choose a new time" }).click();
+  await expect(heading(customer, "Bridal styling")).toBeVisible();
+  await expect(customer.getByText("Step 2 of 4 · Pick a time")).toBeVisible();
+  await customer.context().close();
 });

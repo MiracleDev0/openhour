@@ -208,7 +208,7 @@ async function Booking({ params, searchParams }: Props) {
           </p>
         </Header>
         <Link
-          href={`/${b.businessSlug}`}
+          href={`/${b.businessSlug}/book/${b.serviceId}`}
           className={buttonVariants({ size: "lg" })}
         >
           Choose a new time
