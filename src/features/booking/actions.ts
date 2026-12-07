@@ -4,18 +4,14 @@
 // clashes: the booking_no_overlap constraint rejects a second booking for the
 // same person and time even if two requests pass the availability check at once.
 import { createHmac } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { nearestSlots } from "@/core/availability";
 import { formatInstant, instantToWallClock } from "@/core/time";
-import {
-  fieldErrors,
-  formText,
-  isUniqueViolation,
-  type FormState,
-} from "@/lib/form";
+import { fieldErrors, formText, type FormState } from "@/lib/form";
+import { bookSlot } from "@/server/booking";
 import { db } from "@/server/db";
-import { booking, bookingEvent, customer } from "@/server/db/schema";
+import { booking } from "@/server/db/schema";
 import {
   getAvailability,
   getBookableService,
@@ -45,12 +41,6 @@ function linkToken(businessId: string, key: string) {
   return createHmac("sha256", secret)
     .update(`booking-link:${businessId}:${key}`)
     .digest("base64url");
-}
-
-/** Postgres exclusion-constraint violation: the time overlaps another booking. */
-function isOverlap(error: unknown) {
-  const cause = (error as { cause?: { code?: string } })?.cause ?? error;
-  return (cause as { code?: string })?.code === "23P01";
 }
 
 const UNAVAILABLE =
@@ -139,63 +129,24 @@ export async function createBooking(
     return takenResult();
   }
 
-  const MIN = 60_000;
-  const ends = new Date(start.getTime() + svc.durationMin * MIN);
-  const { name, email, phone } = details.data;
-
+  let result;
   try {
-    await db.transaction(async (tx) => {
-      await tx
-        .insert(customer)
-        .values({ businessId: biz.id, name, email, phone })
-        .onConflictDoNothing();
-      const [person] = await tx
-        .update(customer)
-        .set({ name, phone })
-        .where(
-          and(
-            eq(customer.businessId, biz.id),
-            sql`lower(${customer.email}) = ${email}`,
-          ),
-        )
-        .returning({ id: customer.id });
-
-      const [created] = await tx
-        .insert(booking)
-        .values({
-          businessId: biz.id,
-          staffId: slot.staffIds[0],
-          serviceId: svc.id,
-          customerId: person.id,
-          startsAt: start,
-          endsAt: ends,
-          blocked: {
-            start: new Date(start.getTime() - svc.bufferBeforeMin * MIN),
-            end: new Date(ends.getTime() + svc.bufferAfterMin * MIN),
-          },
-          status: "confirmed",
-          priceKobo: svc.priceKobo,
-          depositKobo: 0,
-          manageTokenHash: hashToken(token),
-          idempotencyKey: key,
-        })
-        .returning({ id: booking.id });
-
-      await tx.insert(bookingEvent).values({
-        bookingId: created.id,
-        type: "created",
-        toStatus: "confirmed",
-        actorType: "customer",
-        actorId: person.id,
-        data: { via: "booking-page", staffChoice },
-      });
+    result = await bookSlot(db, {
+      businessId: biz.id,
+      staffId: slot.staffIds[0],
+      service: svc,
+      start,
+      customer: details.data,
+      status: "confirmed",
+      manageTokenHash: hashToken(token),
+      idempotencyKey: key,
+      source: { via: "booking-page", staffChoice },
     });
   } catch (error) {
-    if (isUniqueViolation(error, "booking_idempotency_unique")) redirect(done);
-    if (isOverlap(error)) return takenResult();
     console.error("create booking failed", error);
     return { values, formError: UNAVAILABLE };
   }
+  if (!result.ok) return takenResult();
 
   redirect(done);
 }
