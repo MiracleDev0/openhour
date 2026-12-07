@@ -129,8 +129,18 @@ test("when two people pick the same time, the second is offered others", async (
   await expect(
     second.getByText(/Someone just booked \d{2}:\d{2}/),
   ).toBeVisible();
+  await expectAccessible(second);
+
+  // One tap on a nearby time books it, without typing the details again.
+  const nearby = second.getByRole("button", { name: /^Book .+\d{2}:\d{2}$/ });
+  await expect(nearby.first()).toBeVisible();
+  const picked = (await nearby.first().textContent())!.trim();
+  await nearby.first().click();
+  await expect(heading(second, "You're booked, Bayo.")).toBeVisible();
   await expect(
-    second.getByRole("alert").getByRole("link").first(),
+    second
+      .getByRole("definition")
+      .filter({ hasText: picked.split(", ").at(-1)! }),
   ).toBeVisible();
 
   await first.context().close();

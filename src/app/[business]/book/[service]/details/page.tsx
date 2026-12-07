@@ -122,6 +122,8 @@ async function Details({ params, searchParams }: Props) {
 
       {slot ? (
         <DetailsForm
+          // A different time is a fresh form, not the last one's result.
+          key={start.toISOString()}
           action={createBooking.bind(null, slug)}
           hidden={{
             serviceId: svc.id,
@@ -130,7 +132,11 @@ async function Details({ params, searchParams }: Props) {
             // One key per visit to this page: a double-click or retry can't book twice.
             key: randomBytes(18).toString("base64url"),
           }}
-          alternativeHref={alternativeHref}
+          pickTimeHref={
+            staffChoice === "any"
+              ? pickTime
+              : `${pickTime}?staff=${staffChoice}`
+          }
           deposit={svc.depositKobo > 0}
         />
       ) : (

@@ -105,7 +105,7 @@ export async function createBooking(
       values,
       taken: {
         message: alternatives.length
-          ? `Someone just booked ${label}. The nearest free times are below.`
+          ? `Someone just booked ${label}. Tap a nearby time to book it instead.`
           : `Someone just booked ${label}, and there are no other times this week.`,
         alternatives,
       },

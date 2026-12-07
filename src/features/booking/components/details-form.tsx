@@ -16,13 +16,13 @@ type BookAction = (
 export function DetailsForm({
   action,
   hidden,
-  alternativeHref,
+  pickTimeHref,
   deposit = false,
 }: {
   action: BookAction;
   hidden: { serviceId: string; staff: string; start: string; key: string };
-  /** Builds the link for an alternative start time. */
-  alternativeHref: string;
+  /** Back to the full list of times. */
+  pickTimeHref: string;
   /** The next step is paying, so say so. */
   deposit?: boolean;
 }) {
@@ -30,26 +30,50 @@ export function DetailsForm({
   const errors = state.fieldErrors ?? {};
 
   if (state.taken) {
+    // Each nearby time books straight away with the details already entered.
+    // The slot key is reused: nothing was booked with it, so it's still unused.
+    const carried = { ...hidden, ...state.values };
     return (
-      <div role="alert" className="space-y-4">
-        <p className="rounded-sm border border-held/40 bg-held-tint px-3 py-2 text-sm text-held">
+      <form action={formAction} className="space-y-4">
+        {Object.entries(carried).map(([name, value]) =>
+          name === "start" ? null : (
+            <input key={name} type="hidden" name={name} value={value ?? ""} />
+          ),
+        )}
+        <p
+          role="alert"
+          className="rounded-sm border border-held/40 bg-held-tint px-3 py-2 text-sm text-held"
+        >
           {state.taken.message}
         </p>
         {state.taken.alternatives.length ? (
           <ul className="flex flex-wrap gap-2">
             {state.taken.alternatives.map((a) => (
               <li key={a.start}>
-                <Link
-                  href={`${alternativeHref}&start=${encodeURIComponent(a.start)}`}
-                  className="inline-flex h-11 items-center rounded-sm border border-rule bg-surface px-4 text-sm tabular hover:border-ink"
+                <button
+                  type="submit"
+                  name="start"
+                  value={a.start}
+                  disabled={pending}
+                  aria-label={`${deposit ? "Hold" : "Book"} ${a.label}`}
+                  className="inline-flex h-11 items-center rounded-sm border border-rule bg-surface px-4 text-sm tabular hover:border-ink disabled:opacity-60"
                 >
                   {a.label}
-                </Link>
+                </button>
               </li>
             ))}
           </ul>
         ) : null}
-      </div>
+        <p className="text-sm text-ink-2" aria-live="polite">
+          {pending ? (
+            "Booking…"
+          ) : (
+            <Link href={pickTimeHref} className="underline underline-offset-4">
+              See all times
+            </Link>
+          )}
+        </p>
+      </form>
     );
   }
 
