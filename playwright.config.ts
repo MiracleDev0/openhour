@@ -3,6 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${port}`;
+const PAYSTACK_STAND_IN = "http://localhost:4010";
+/** Shared only with the stand-in; not a real key. */
+const E2E_PAYSTACK_KEY = "sk_test_e2e_stand_in";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -20,12 +23,26 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   // Against a production build, as in CI. Skip when pointing at a deployed URL.
+  // Payments go to a local Paystack stand-in, never the real Paystack.
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: `pnpm start --port ${port}`,
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: "node e2e/paystack-stand-in.mjs",
+          url: `${PAYSTACK_STAND_IN}/health`,
+          env: { STAND_IN_PORT: "4010", PAYSTACK_SECRET_KEY: E2E_PAYSTACK_KEY },
+          reuseExistingServer: false,
+        },
+        {
+          command: `pnpm start --port ${port}`,
+          url: baseURL,
+          env: {
+            PAYSTACK_API_URL: PAYSTACK_STAND_IN,
+            PAYSTACK_SECRET_KEY: E2E_PAYSTACK_KEY,
+          },
+          // A server already running would be talking to the real Paystack.
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+      ],
 });

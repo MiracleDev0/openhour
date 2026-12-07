@@ -45,7 +45,7 @@ async function Details({ params, searchParams }: Props) {
     : "any";
   const startParam = one(query.start);
   const start = startParam ? new Date(startParam) : null;
-  if (!start || Number.isNaN(start.getTime()) || svc.depositKobo > 0) {
+  if (!start || Number.isNaN(start.getTime())) {
     return (
       <p className="text-ink-2">
         <Link href={pickTime} className="underline underline-offset-4">
@@ -90,7 +90,7 @@ async function Details({ params, searchParams }: Props) {
           <span aria-hidden>← </span>Change time
         </Link>
         <div className="mt-4">
-          <BookingSteps step={3} />
+          <BookingSteps step={3} deposit={svc.depositKobo > 0} />
         </div>
         <h1 className="mt-2 font-display text-display">Your details</h1>
       </header>
@@ -106,7 +106,18 @@ async function Details({ params, searchParams }: Props) {
         <dt className="text-ink-2">With</dt>
         <dd>{who}</dd>
         <dt className="text-ink-2">Price</dt>
-        <dd className="tabular">{formatNaira(svc.priceKobo)}, paid there</dd>
+        <dd className="tabular">
+          {svc.depositKobo ? (
+            <>
+              {formatNaira(svc.depositKobo)} deposit now
+              {svc.priceKobo > svc.depositKobo
+                ? `, ${formatNaira(svc.priceKobo - svc.depositKobo)} there`
+                : ""}
+            </>
+          ) : (
+            `${formatNaira(svc.priceKobo)}, paid there`
+          )}
+        </dd>
       </dl>
 
       {slot ? (
@@ -120,6 +131,7 @@ async function Details({ params, searchParams }: Props) {
             key: randomBytes(18).toString("base64url"),
           }}
           alternativeHref={alternativeHref}
+          deposit={svc.depositKobo > 0}
         />
       ) : (
         <div role="alert" className="space-y-4">

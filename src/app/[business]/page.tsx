@@ -94,19 +94,13 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
                   <span className="text-base tabular">
                     {formatNaira(s.priceKobo)}
                   </span>
-                  {s.depositKobo ? (
-                    <span className="max-w-32 text-right text-xs text-ink-2">
-                      Online payment opens soon
-                    </span>
-                  ) : (
-                    <Link
-                      href={`/${business.slug}/book/${s.id}`}
-                      className={buttonVariants({ size: "sm" })}
-                      aria-label={`Book ${s.name}`}
-                    >
-                      Book
-                    </Link>
-                  )}
+                  <Link
+                    href={`/${business.slug}/book/${s.id}`}
+                    className={buttonVariants({ size: "sm" })}
+                    aria-label={`Book ${s.name}`}
+                  >
+                    Book
+                  </Link>
                 </span>
               </li>
             ))}

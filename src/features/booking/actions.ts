@@ -5,17 +5,22 @@
 // same person and time even if two requests pass the availability check at once.
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { nearestSlots } from "@/core/availability";
 import { formatInstant, instantToWallClock } from "@/core/time";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
 import { bookSlot } from "@/server/booking";
 import { db } from "@/server/db";
-import { booking } from "@/server/db/schema";
+import { booking, payment } from "@/server/db/schema";
+import { paystack } from "@/server/paystack";
+import { settlePayment, startCheckout } from "@/server/payments";
 import {
   getAvailability,
   getBookableService,
   getBookingBusiness,
+  getBookingByToken,
   hashToken,
 } from "./queries";
 import { customerDetailsSchema, slotChoiceSchema } from "./schema";
@@ -42,6 +47,9 @@ function linkToken(businessId: string, key: string) {
     .update(`booking-link:${businessId}:${key}`)
     .digest("base64url");
 }
+
+/** How long a time is kept for someone paying a deposit (plan §7.2). */
+const HOLD_MINUTES = 10;
 
 const UNAVAILABLE =
   "We couldn't book that just now. Go back and choose your time again.";
@@ -72,12 +80,8 @@ export async function createBooking(
   const biz = await getBookingBusiness(slug);
   const svc = biz ? await getBookableService(biz.id, serviceId) : null;
   if (!biz || !svc) return { values, formError: UNAVAILABLE };
-  if (svc.depositKobo > 0) {
-    return {
-      values,
-      formError: `${svc.name} needs a deposit, and paying online opens soon. Contact ${biz.name} to book it.`,
-    };
-  }
+  // A deposit is paid on the next page, while the time is held for them.
+  const needsDeposit = svc.depositKobo > 0;
 
   const token = linkToken(biz.id, key);
   const done = `/${slug}/booked/${token}`;
@@ -137,7 +141,12 @@ export async function createBooking(
       service: svc,
       start,
       customer: details.data,
-      status: "confirmed",
+      ...(needsDeposit
+        ? {
+            status: "held" as const,
+            holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
+          }
+        : { status: "confirmed" as const }),
       manageTokenHash: hashToken(token),
       idempotencyKey: key,
       source: { via: "booking-page", staffChoice },
@@ -149,4 +158,79 @@ export async function createBooking(
   if (!result.ok) return takenResult();
 
   redirect(done);
+}
+
+export type PayState = { error?: string };
+
+/** The link back from Paystack's checkout to this booking's page. */
+async function bookingUrl(path: string) {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto =
+    h.get("x-forwarded-proto") ??
+    (host?.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}${path}`;
+}
+
+/** Sends the customer to Paystack to pay the deposit on a held booking. */
+export async function payDeposit(
+  slug: string,
+  token: string,
+): Promise<PayState> {
+  const b = await getBookingByToken(slug, token);
+  if (!b) return { error: UNAVAILABLE };
+  if (!b.holdRunning) {
+    refresh();
+    return { error: "This time isn't being held any more." };
+  }
+
+  let checkout: string;
+  try {
+    checkout = await startCheckout(db, paystack, {
+      bookingId: b.id,
+      amountKobo: b.depositKobo,
+      email: b.customerEmail,
+      callbackUrl: await bookingUrl(`/${slug}/booked/${token}`),
+      metadata: { business: b.businessName, service: b.serviceName },
+    });
+  } catch (error) {
+    console.error("start checkout failed", error);
+    return {
+      error:
+        "We couldn't open the payment page. Nothing was charged. Try again in a minute.",
+    };
+  }
+  redirect(checkout);
+}
+
+/**
+ * Called by the page the customer lands on after paying. Asks Paystack
+ * directly, so it confirms the booking even if the webhook is slow, and
+ * shows the new state.
+ */
+export async function checkPayment(
+  slug: string,
+  token: string,
+  reference: string,
+): Promise<{ settled: boolean }> {
+  const b = await getBookingByToken(slug, token);
+  if (!b || b.status !== "held") {
+    refresh();
+    return { settled: true };
+  }
+  // Only this booking's own payments, whatever the link says.
+  const [mine] = await db
+    .select({ reference: payment.reference })
+    .from(payment)
+    .where(and(eq(payment.bookingId, b.id), eq(payment.reference, reference)));
+  if (!mine) return { settled: false };
+  try {
+    const outcome = await settlePayment(db, paystack, reference, "return");
+    const settled = outcome !== "not_paid" && outcome !== "unknown";
+    if (settled) refresh();
+    return { settled };
+  } catch (error) {
+    console.error("check payment failed", error);
+    return { settled: false };
+  }
 }

@@ -17,11 +17,14 @@ export function DetailsForm({
   action,
   hidden,
   alternativeHref,
+  deposit = false,
 }: {
   action: BookAction;
   hidden: { serviceId: string; staff: string; start: string; key: string };
   /** Builds the link for an alternative start time. */
   alternativeHref: string;
+  /** The next step is paying, so say so. */
+  deposit?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const errors = state.fieldErrors ?? {};
@@ -109,7 +112,11 @@ export function DetailsForm({
         disabled={pending}
         aria-busy={pending}
       >
-        {pending ? "Booking…" : "Confirm booking"}
+        {pending
+          ? "Booking…"
+          : deposit
+            ? "Continue to payment"
+            : "Confirm booking"}
       </Button>
     </form>
   );

@@ -137,10 +137,8 @@ test("when two people pick the same time, the second is offered others", async (
   await second.context().close();
 });
 
-test("services that need a deposit can't be booked online yet", async ({
-  page,
-  browser,
-}) => {
+test("a customer pays a deposit and is booked", async ({ page, browser }) => {
+  test.skip(!!process.env.E2E_BASE_URL, "Needs the local Paystack stand-in");
   const { slug } = await onboardedOwner(page);
   await page.goto("/dashboard/services/new");
   await field(page, "Service").fill("Bridal styling");
@@ -151,10 +149,62 @@ test("services that need a deposit can't be booked online yet", async ({
 
   const customer = await customerPage(browser);
   await customer.goto(`/${slug}`);
-  await expect(customer.getByText("Bridal styling")).toBeVisible();
+  await customer.getByRole("link", { name: "Book Bridal styling" }).click();
+  await expect(customer.getByText("Step 2 of 4 · Pick a time")).toBeVisible();
+  const firstTime = customer
+    .locator('a[href*="/details?"]')
+    .filter({ visible: true })
+    .first();
+  const timeLabel = (await firstTime.textContent())!.trim();
+  await firstTime.click();
+
+  await expect(heading(customer, "Your details")).toBeVisible();
   await expect(
-    customer.getByRole("link", { name: "Book Bridal styling" }),
+    customer
+      .getByRole("definition")
+      .filter({ hasText: "₦20,000 deposit now, ₦80,000 there" }),
+  ).toBeVisible();
+  await fillDetails(customer, "Tolu Bello");
+  await button(customer, "Continue to payment").click();
+
+  // Step 4: the time is held while they pay.
+  await expect(heading(customer, "One last step, Tolu.")).toBeVisible();
+  await expect(
+    customer.getByText(
+      new RegExp(`We're holding ${timeLabel} for you for \\d+:\\d{2}\\.`),
+    ),
+  ).toBeVisible();
+  await expectAccessible(customer);
+
+  // The owner sees the hold straight away.
+  await page.goto("/dashboard");
+  await expect(
+    page.getByRole("main").getByText("Held while they pay the deposit"),
+  ).toBeVisible();
+
+  // Pay on the (stand-in) checkout page, then come back.
+  await button(customer, "Pay ₦20,000 deposit").click();
+  await expect(heading(customer, "Test checkout")).toBeVisible();
+  await button(customer, "Pay ₦20,000").click();
+  await expect(heading(customer, "You're booked, Tolu.")).toBeVisible();
+  await expect(
+    customer
+      .getByRole("definition")
+      .filter({ hasText: "₦20,000 deposit paid, ₦80,000 there" }),
+  ).toBeVisible();
+  await expectAccessible(customer);
+
+  await page.reload();
+  await expect(page.getByRole("main").getByText("Tolu Bello")).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Held while they pay the deposit"),
   ).toHaveCount(0);
-  await expect(customer.getByText("Online payment opens soon")).toBeVisible();
   await customer.context().close();
+});
+
+test("the payment webhook refuses unsigned requests", async ({ request }) => {
+  const res = await request.post("/api/webhooks/paystack", {
+    data: { event: "charge.success", data: { reference: "oh-anything" } },
+  });
+  expect(res.status()).toBe(401);
 });
