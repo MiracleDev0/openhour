@@ -18,6 +18,8 @@ import {
 import { timeZoneOptions } from "@/lib/time-zones";
 import { baseURL } from "@/server/auth";
 import { requireOwnerPage } from "@/server/authz";
+import { buttonVariants } from "@/ui/button";
+import { CopyButton } from "@/ui/copy-button";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -30,6 +32,7 @@ async function Settings() {
   if (!settings) notFound();
   const host = new URL(baseURL).host;
   const link = `${host}/${settings.slug}`;
+  const fullLink = new URL(`/${settings.slug}`, baseURL).toString();
   const suggestion = slugify(settings.name);
 
   return (
@@ -67,8 +70,36 @@ async function Settings() {
           Your booking link
         </h2>
         <p className="mt-1 mb-5 text-sm text-ink-2">
-          The address customers use to book you.
+          The address customers use to book you. Put it in your Instagram bio,
+          WhatsApp Business profile and Google Maps listing.
         </p>
+        <div className="mb-8 flex flex-col gap-5 rounded-md border border-rule bg-surface p-5 sm:flex-row sm:items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a private, per-business image */}
+          <img
+            src={`/dashboard/settings/qr?v=${settings.slug}`}
+            alt={`QR code that opens ${link}`}
+            width={144}
+            height={144}
+            className="size-36 shrink-0 rounded-sm border border-rule"
+          />
+          <div className="min-w-0 space-y-3">
+            <p className="font-mono text-sm break-all text-ink">{fullLink}</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton value={fullLink} size="sm" />
+              <a
+                href="/dashboard/settings/qr?download=1"
+                download
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                Download QR code
+              </a>
+            </div>
+            <p className="text-xs text-ink-2">
+              Print the QR code for your counter or a flyer: customers point
+              their phone camera at it to book.
+            </p>
+          </div>
+        </div>
         <BookingLinkForm
           host={host}
           slug={settings.slug}

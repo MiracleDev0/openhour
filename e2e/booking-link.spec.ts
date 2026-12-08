@@ -79,3 +79,34 @@ test("changing the booking link keeps old links working", async ({
   await expect(rival.getByText(/That link is taken/)).toBeVisible();
   await rivalContext.close();
 });
+
+test("the owner copies the link and downloads a QR code to print", async ({
+  page,
+}) => {
+  const { slug } = await onboardedOwner(page);
+
+  // On Today, whatever the day looks like.
+  await page.goto("/dashboard");
+  const today = page.getByRole("main");
+  await expect(today.getByText(`/${slug}`, { exact: false })).toBeVisible();
+  await expect(today.getByRole("button", { name: "Copy link" })).toHaveCount(1);
+
+  // In Settings, with a QR code that opens the link.
+  await page.goto("/dashboard/settings");
+  const qr = page.getByRole("img", { name: /^QR code that opens / });
+  await expect(qr).toBeVisible();
+  expect(
+    await qr.evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(500);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download QR code" }).click();
+  expect((await download).suggestedFilename()).toBe(`${slug}-booking-qr.png`);
+  await expectAccessible(page);
+
+  // Not for anyone signed out.
+  const res = await page.request.fetch("/dashboard/settings/qr", {
+    headers: { cookie: "" },
+    maxRedirects: 0,
+  });
+  expect(res.status()).not.toBe(200);
+});

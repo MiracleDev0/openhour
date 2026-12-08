@@ -144,6 +144,13 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             {held ? ` · ${held} held` : ""}
             {expected ? ` · ${formatNaira(expected)} expected` : ""}
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+            <span>Your booking link</span>
+            <span className="font-mono break-all text-ink">
+              {link.replace(/^https?:\/\//, "")}
+            </span>
+            <CopyButton value={link} size="sm" />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {day >= today ? (
@@ -211,12 +218,21 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             No bookings today.
           </h2>
           <p className="mt-2 text-sm text-ink-2">
-            Share your link to get more.
+            Share your booking link, above, to get more.
+            {ctx.role === "owner" ? (
+              <>
+                {" "}
+                There&apos;s a QR code to print in{" "}
+                <Link
+                  href="/dashboard/settings"
+                  className="underline decoration-rule underline-offset-4 hover:decoration-ink"
+                >
+                  Settings
+                </Link>
+                .
+              </>
+            ) : null}
           </p>
-          <p className="mt-4 font-mono text-sm break-all text-ink">{link}</p>
-          <div className="mt-4 flex justify-center">
-            <CopyButton value={link} variant="primary" />
-          </div>
         </section>
       ) : !bookings.length ? (
         <p className="text-sm text-ink-2">No bookings on this day.</p>

@@ -138,6 +138,9 @@ export function Diary({
                   const tall = Math.max((to - from) * PX_PER_MINUTE - 2, 20);
                   const time = `${formatInstant(b.startsAt, zone)}–${formatInstant(b.endsAt, zone)}`;
                   const note = statusWord[b.status];
+                  // Each line needs about 16px: short bookings drop lines
+                  // rather than squeezing them; the panel has everything.
+                  const lines = tall >= 54 ? 3 : tall >= 38 ? 2 : 1;
                   return (
                     <li
                       key={b.id}
@@ -155,16 +158,41 @@ export function Diary({
                           b.id === selectedId && "ring-2 ring-ink",
                         )}
                       >
-                        <span className="truncate font-medium text-ink">
+                        <span className="shrink-0 truncate font-medium text-ink">
                           {b.customerName}
+                          {lines === 1 ? (
+                            <span className="font-normal text-ink-2">
+                              {" "}
+                              · <span className="tabular">{time}</span>
+                            </span>
+                          ) : null}
                         </span>
-                        <span className="truncate">
-                          <span className="tabular">{time}</span> ·{" "}
+                        <span
+                          className={cn(
+                            "shrink-0 truncate",
+                            lines === 1 && "sr-only",
+                          )}
+                        >
+                          {lines === 1 ? (
+                            ", "
+                          ) : (
+                            <>
+                              <span className="tabular">{time}</span> ·{" "}
+                            </>
+                          )}
                           {b.serviceName}
                           {showStaff ? ` · ${b.staffName}` : ""}
                         </span>
                         {note ? (
-                          <span className="truncate text-ink-2">{note}</span>
+                          <span
+                            className={cn(
+                              "shrink-0 truncate text-ink-2",
+                              lines < 3 && "sr-only",
+                            )}
+                          >
+                            {lines < 3 ? ", " : null}
+                            {note}
+                          </span>
                         ) : null}
                         <span className="sr-only">
                           , {formatNaira(b.priceKobo)}
