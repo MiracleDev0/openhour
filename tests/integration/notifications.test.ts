@@ -170,8 +170,10 @@ describe.skipIf(!db)("booking emails against a real database", () => {
       new Date(start.getTime() - REMINDER_BEFORE_MS),
     );
     expect(sent.map((e) => e.subject)).toEqual([
-      "Booked: Silk press at Gracey",
-      "Reminder: Silk press at Gracey",
+      expect.stringMatching(
+        /^Booked: Silk press at Gracey, \w{3} \d+ \w{3}, \d{2}:\d{2}$/,
+      ),
+      expect.stringMatching(/^Reminder: Silk press at Gracey, /),
     ]);
 
     const [confirmation] = sent;
@@ -283,7 +285,7 @@ describe.skipIf(!db)("booking emails against a real database", () => {
     });
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toBe("Cancelled: Silk press at Gracey");
+    expect(sent[0].subject).toMatch(/^Cancelled: Silk press at Gracey, /);
     expect(sent[0].attachments?.[0].content).toContain("METHOD:CANCEL");
     expect(sent[0].attachments?.[0].content).toContain(
       `UID:${bookingId}@openhour`,
@@ -456,7 +458,7 @@ describe.skipIf(!db)("booking emails against a real database", () => {
       "wait-for-reminder",
       new Date(to.getTime() - REMINDER_BEFORE_MS),
     );
-    expect(sent[0].subject).toBe("Moved: Silk press at Gracey");
+    expect(sent[0].subject).toMatch(/^Moved: Silk press at Gracey, /);
     expect(sent[0].text).toMatch(/Your new time, Kemi\./i);
     // Same calendar event, a newer version of it.
     const ics = sent[0].attachments![0].content;

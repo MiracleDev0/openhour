@@ -4,6 +4,7 @@ import "server-only";
 // an email never goes out about a booking that has since changed.
 import { and, desc, eq, gt } from "drizzle-orm";
 import { calendarFile } from "@/core/ics";
+import { formatInstant } from "@/core/time";
 import { bookingLinkToken, bookingUrl } from "../booking-links";
 import type { Database } from "../db";
 import {
@@ -144,14 +145,16 @@ export async function sendBookingEmail(
       />
     ),
   );
-  const subject =
-    kind === "confirmation"
-      ? `Booked: ${data.serviceName} at ${data.businessName}`
-      : kind === "reschedule"
-        ? `Moved: ${data.serviceName} at ${data.businessName}`
-        : kind === "reminder"
-          ? `Reminder: ${data.serviceName} at ${data.businessName}`
-          : `Cancelled: ${data.serviceName} at ${data.businessName}`;
+  // The day and time make each booking's subject its own, so Gmail doesn't
+  // thread different bookings together and fold their buttons away as
+  // "quoted text".
+  const prefix = {
+    confirmation: "Booked",
+    reschedule: "Moved",
+    reminder: "Reminder",
+    cancellation: "Cancelled",
+  }[kind];
+  const subject = `${prefix}: ${data.serviceName} at ${data.businessName}, ${formatInstant(data.startsAt, data.timezone, "day-time")}`;
 
   const { sent } = await mailer.send({
     to: row.customerEmail,
