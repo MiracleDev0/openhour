@@ -62,13 +62,11 @@ describe.skipIf(!enabled)("dashboard lists against a real database", () => {
       slug: `dashboard-test-${businessId.slice(0, 8)}`,
     });
     await db.insert(business).values({ id: businessId });
-    await db
-      .insert(user)
-      .values({
-        id: ownerId,
-        name: "Grace Bello",
-        email: `${ownerId}@example.com`,
-      });
+    await db.insert(user).values({
+      id: ownerId,
+      name: "Grace Bello",
+      email: `${ownerId}@example.com`,
+    });
     const [a] = await db
       .insert(staff)
       .values({ businessId, displayName: "Ada" })
