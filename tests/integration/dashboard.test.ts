@@ -118,15 +118,22 @@ describe.skipIf(!enabled)("dashboard lists against a real database", () => {
     expect(upcoming.rows.map((r) => r.id)).not.toContain(bookingId);
   });
 
-  it("finds bookings by name, phone or email, matching literally", async () => {
+  it("finds bookings by name only, matching literally", async () => {
     await book("Tunde Bakare", 5 * DAY, "tunde_100%@example.com");
     const byName = await listBookings({ businessId, view: "all", q: "tunde" });
     expect(byName.rows.map((r) => r.customerName)).toEqual(["Tunde Bakare"]);
-    // % and _ are just characters to search for.
-    const literal = await listBookings({ businessId, view: "all", q: "_100%" });
-    expect(literal.rows).toHaveLength(1);
-    const none = await listBookings({ businessId, view: "all", q: "%" });
-    expect(none.rows.map((r) => r.customerName)).toEqual(["Tunde Bakare"]);
+    // Not by email.
+    const byEmail = await listBookings({
+      businessId,
+      view: "all",
+      q: "example.com",
+    });
+    expect(byEmail.rows).toHaveLength(0);
+    // % and _ are just characters to search for, and no name has them.
+    for (const q of ["%", "_"]) {
+      const literal = await listBookings({ businessId, view: "all", q });
+      expect(literal.rows).toHaveLength(0);
+    }
   });
 
   it("pages through long lists", async () => {

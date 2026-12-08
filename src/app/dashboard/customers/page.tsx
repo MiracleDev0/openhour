@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { formatInstant } from "@/core/time";
 import { getBusinessSummary } from "@/features/business/queries";
 import { Pager } from "@/features/dashboard/components/filters";
+import { SearchBox } from "@/features/dashboard/components/search-box";
 import {
   PageHeader,
   PageSkeleton,
@@ -11,8 +12,6 @@ import {
 import { listCustomers } from "@/features/dashboard/queries";
 import { hrefWith, one } from "@/features/dashboard/urls";
 import { requireOwnerPage } from "@/server/authz";
-import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
 import { TBody, TD, TH, THead, TR, Table } from "@/ui/table";
 
 export const metadata: Metadata = { title: "Customers" };
@@ -43,27 +42,13 @@ async function Customers({ searchParams }: Pick<Props, "searchParams">) {
         title="Customers"
         description="Everyone who has booked with you, and how it's gone."
       />
-      <form
+      <SearchBox
+        id="customer-search"
         action="/dashboard/customers"
-        role="search"
+        query={q}
+        clearHref="/dashboard/customers"
         className="mb-6 flex max-w-md gap-2"
-      >
-        <label htmlFor="customer-search" className="sr-only">
-          Search by name, phone or email
-        </label>
-        <Input
-          id="customer-search"
-          type="search"
-          name="q"
-          defaultValue={q}
-          placeholder="Name, phone or email"
-          data-shortcut="search"
-          aria-keyshortcuts="/"
-        />
-        <Button type="submit" variant="secondary">
-          Search
-        </Button>
-      </form>
+      />
 
       {rows.length ? (
         <>
