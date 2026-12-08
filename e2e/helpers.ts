@@ -14,6 +14,15 @@ export const button = (page: Page, name: string) =>
 export async function expectAccessible(page: Page) {
   // Next sets the title just after a client-side navigation; wait for it.
   await expect(page).toHaveTitle(/\S/);
+  // Colour fades would be measured half-way through; let them finish.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
     .analyze();

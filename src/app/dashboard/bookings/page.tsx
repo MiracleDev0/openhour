@@ -7,6 +7,7 @@ import {
 import { BookingPanel } from "@/features/dashboard/components/booking-panel";
 import { BookingsTable } from "@/features/dashboard/components/bookings-table";
 import { FilterLinks, Pager } from "@/features/dashboard/components/filters";
+import { SearchBox } from "@/features/dashboard/components/search-box";
 import {
   PageHeader,
   PageSkeleton,
@@ -19,8 +20,6 @@ import {
 import { hrefWith, one } from "@/features/dashboard/urls";
 import { LiveDashboard } from "@/features/realtime/live-dashboard";
 import { requireBusiness } from "@/server/authz";
-import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
 
 export const metadata: Metadata = { title: "Bookings" };
 
@@ -97,33 +96,13 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
       />
 
       <div className="mb-6 space-y-4">
-        <form
+        <SearchBox
+          id="booking-search"
           action="/dashboard/bookings"
-          role="search"
-          className="flex max-w-md gap-2"
-        >
-          {current.view ? (
-            <input type="hidden" name="view" value={current.view} />
-          ) : null}
-          {staffFilter ? (
-            <input type="hidden" name="staff" value={staffFilter} />
-          ) : null}
-          <label htmlFor="booking-search" className="sr-only">
-            Search by name, phone or email
-          </label>
-          <Input
-            id="booking-search"
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Name, phone or email"
-            data-shortcut="search"
-            aria-keyshortcuts="/"
-          />
-          <Button type="submit" variant="secondary">
-            Search
-          </Button>
-        </form>
+          query={q}
+          keep={{ view: current.view, staff: staffFilter }}
+          clearHref={here({ q: undefined, page: undefined })}
+        />
         <FilterLinks
           label="Which bookings"
           options={BOOKING_VIEWS.map((v) => ({

@@ -106,6 +106,17 @@ test("the owner opens a booking from the diary and cancels it", async ({
   await page.goto("/dashboard/customers");
   const customerRow = page.getByRole("row", { name: /Tolu Bello/ });
   await expect(customerRow.getByRole("cell").nth(4)).toHaveText("1");
+
+  // Search is by name; emptying the box brings everyone back.
+  const search = page.getByRole("searchbox", { name: "Search by name" });
+  await search.fill("nobody");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/q=nobody/);
+  await expect(customerRow).toHaveCount(0);
+  await search.fill("");
+  await expect(page).not.toHaveURL(/q=/);
+  await expect(customerRow).toBeVisible();
+
   await customerRow.getByRole("link", { name: "Tolu Bello" }).click();
   await expect(heading(page, "Tolu Bello")).toBeVisible();
   await expect(

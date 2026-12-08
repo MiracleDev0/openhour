@@ -225,13 +225,7 @@ export async function listBookings({
         inView,
         staffId ? eq(booking.staffId, staffId) : undefined,
         customerId ? eq(booking.customerId, customerId) : undefined,
-        q
-          ? or(
-              sql`${customer.name} ilike ${likeText(q)}`,
-              sql`${customer.email} ilike ${likeText(q)}`,
-              sql`${customer.phone} ilike ${likeText(q)}`,
-            )
-          : undefined,
+        q ? sql`${customer.name} ilike ${likeText(q)}` : undefined,
       ),
     )
     .orderBy(
@@ -278,13 +272,7 @@ export async function listCustomers({
     .where(
       and(
         eq(customer.businessId, businessId),
-        q
-          ? or(
-              sql`${customer.name} ilike ${likeText(q)}`,
-              sql`${customer.email} ilike ${likeText(q)}`,
-              sql`${customer.phone} ilike ${likeText(q)}`,
-            )
-          : undefined,
+        q ? sql`${customer.name} ilike ${likeText(q)}` : undefined,
       ),
     )
     .groupBy(customer.id)
