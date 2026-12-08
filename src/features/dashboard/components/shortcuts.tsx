@@ -11,8 +11,11 @@ import {
 
 const KEYS: [string, string][] = [
   ["T", "Today"],
-  ["J", "Next day"],
-  ["K", "Previous day"],
+  ["C", "Calendar"],
+  ["B", "Bookings"],
+  ["J", "Next day or week"],
+  ["K", "Previous day or week"],
+  ["/", "Search bookings"],
   ["?", "Show these shortcuts"],
 ];
 
@@ -27,36 +30,45 @@ function isTyping(event: KeyboardEvent) {
   );
 }
 
-/** T, J, K and ? on the day view. */
-export function DayShortcuts({
-  todayHref,
-  nextHref,
-  prevHref,
-}: {
-  todayHref: string;
-  nextHref: string;
-  prevHref: string;
-}) {
+/** Pages mark their own targets: data-shortcut="next" | "prev" | "search". */
+const marked = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-shortcut="${name}"]`);
+
+/** Dashboard-wide keyboard shortcuts, with ? for the list. */
+export function Shortcuts() {
   const router = useRouter();
   const [help, setHelp] = useState(false);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (isTyping(event) || event.defaultPrevented) return;
+      // While a panel or dialog is open, only Escape and its own keys apply.
+      if (document.querySelector('[role="dialog"]') && event.key !== "?")
+        return;
       const go = (href: string) => {
         event.preventDefault();
-        router.push(href, { scroll: false });
+        router.push(href);
       };
-      switch (event.key) {
+      const press = (name: string) => {
+        const el = marked(name);
+        if (!el) return;
+        event.preventDefault();
+        if (name === "search") el.focus();
+        else el.click();
+      };
+      switch (event.key.toLowerCase()) {
         case "t":
-        case "T":
-          return go(todayHref);
+          return go("/dashboard");
+        case "c":
+          return go("/dashboard/calendar");
+        case "b":
+          return go("/dashboard/bookings");
         case "j":
-        case "J":
-          return go(nextHref);
+          return press("next");
         case "k":
-        case "K":
-          return go(prevHref);
+          return press("prev");
+        case "/":
+          return press("search");
         case "?":
           event.preventDefault();
           setHelp((h) => !h);
@@ -64,13 +76,13 @@ export function DayShortcuts({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, todayHref, nextHref, prevHref]);
+  }, [router]);
 
   return (
     <Dialog open={help} onOpenChange={setHelp}>
       <DialogContent>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <DialogDescription>On the day view.</DialogDescription>
+        <DialogDescription>Anywhere on the dashboard.</DialogDescription>
         <dl className="mt-4 divide-y divide-rule-2">
           {KEYS.map(([key, what]) => (
             <div key={key} className="flex items-center justify-between py-2">

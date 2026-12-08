@@ -22,8 +22,7 @@ import {
 import { durationShort } from "@/features/business/components/duration";
 import { BookingDetailView } from "@/features/dashboard/components/booking-detail";
 import { BookingSheet } from "@/features/dashboard/components/booking-sheet";
-import { DayDiary } from "@/features/dashboard/components/day-diary";
-import { DayShortcuts } from "@/features/dashboard/components/day-shortcuts";
+import { Diary } from "@/features/dashboard/components/day-diary";
 import { getBookingDetail, getDayBookings } from "@/features/dashboard/queries";
 import { LiveDashboard } from "@/features/realtime/live-dashboard";
 import { baseURL } from "@/server/auth";
@@ -152,6 +151,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             scroll={false}
             className={buttonVariants({ variant: "secondary", size: "sm" })}
             aria-keyshortcuts="K"
+            data-shortcut="prev"
           >
             ← Previous<span className="sr-only"> day</span>
           </Link>
@@ -170,6 +170,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             scroll={false}
             className={buttonVariants({ variant: "secondary", size: "sm" })}
             aria-keyshortcuts="J"
+            data-shortcut="next"
           >
             Next<span className="sr-only"> day</span> →
           </Link>
@@ -209,11 +210,14 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
 
       {staff.length ? (
         <section aria-label="Day diary">
-          <DayDiary
-            day={day}
+          <Diary
             zone={zone}
-            staff={staff}
-            bookings={bookings}
+            columns={staff.map((s) => ({
+              key: s.id,
+              label: s.name,
+              day,
+              bookings: bookings.filter((b) => b.staffId === s.id),
+            }))}
             range={range}
             selectedId={detail?.id}
             hrefFor={(id) => dayHref(day, today, id)}
@@ -282,7 +286,6 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
         </div>
       </section>
 
-      <DayShortcuts {...nav} />
       <LiveDashboard businessId={ctx.businessId} />
 
       {detail ? (

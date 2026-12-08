@@ -50,8 +50,6 @@ export function NowLine({
       aria-hidden
       className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-clay"
       style={{ top: (wall.minutes - rangeStart) * pxPerMinute }}
-    >
-      <span className="absolute -top-1.5 -left-1 size-2.5 rounded-full bg-clay" />
-    </div>
+    />
   );
 }
