@@ -11,7 +11,7 @@ import { transition, type BookingStatus } from "@/core/booking-state";
 import type { Database } from "./db";
 import { emit } from "./jobs/client";
 import { announceBooking } from "./realtime";
-import { booking, bookingEvent, customer, payment } from "./db/schema";
+import { booking, bookingEvent, customer, payment, service } from "./db/schema";
 
 const MINUTE = 60_000;
 
@@ -202,7 +202,8 @@ export async function expireHoldIfStillHeld(
 }
 
 export type CancelResult =
-  { ok: true; refundKobo?: number } | { ok: false; reason: string };
+  | { ok: true; refundKobo?: number; keptKobo?: number }
+  | { ok: false; reason: string };
 
 /**
  * Cancels a held or confirmed booking and records who did it and why. With
@@ -219,6 +220,8 @@ export async function cancelBooking(
     actor: { type: "customer" | "owner" | "staff" | "system"; id?: string };
     reason?: string;
     refundDeposit?: boolean;
+    /** The customer cancelled inside the window: a paid deposit is kept. */
+    keepDeposit?: boolean;
   },
 ): Promise<CancelResult> {
   const result = await db.transaction(async (tx): Promise<CancelResult> => {
@@ -248,6 +251,20 @@ export async function cancelBooking(
       actorId: input.actor.id,
       data: input.reason ? { reason: input.reason } : null,
     });
+    if (input.keepDeposit) {
+      const [kept] = await tx
+        .select({
+          total: sql<number>`coalesce(sum(${payment.amountKobo}), 0)::int`,
+        })
+        .from(payment)
+        .where(
+          and(
+            eq(payment.bookingId, input.bookingId),
+            eq(payment.status, "success"),
+          ),
+        );
+      return kept.total ? { ok: true, keptKobo: kept.total } : { ok: true };
+    }
     if (!input.refundDeposit) return { ok: true };
 
     const paid = await tx
@@ -277,7 +294,11 @@ export async function cancelBooking(
   if (result.ok) {
     await emit({
       name: "booking/cancelled",
-      data: { bookingId: input.bookingId, refundKobo: result.refundKobo },
+      data: {
+        bookingId: input.bookingId,
+        refundKobo: result.refundKobo,
+        keptKobo: result.keptKobo,
+      },
     });
     await announceBooking(db, input.bookingId, "updated");
   }
@@ -343,4 +364,98 @@ export async function markBooking(
   });
   if (result.ok) await announceBooking(db, input.bookingId, "updated");
   return result;
+}
+
+export type RescheduleResult =
+  | { ok: true }
+  | { ok: false; reason: "taken" | "not_allowed"; message?: string };
+
+/**
+ * Moves a confirmed booking to a new start time, keeping its length, staff
+ * member and deposit. The exclusion constraint decides if the new time is
+ * free, exactly as for a new booking; the booking's own old time doesn't get
+ * in its way because it's the same row. A fresh confirmation is emailed, and
+ * the reminder follows the new time.
+ */
+export async function rescheduleBooking(
+  db: Database,
+  input: {
+    bookingId: string;
+    businessId: string;
+    start: Date;
+    actor: { type: "customer" | "owner" | "staff"; id?: string };
+  },
+): Promise<RescheduleResult> {
+  let was: { startsAt: Date; endsAt: Date } | null = null;
+  try {
+    const result = await db.transaction(
+      async (tx): Promise<RescheduleResult> => {
+        const [b] = await tx
+          .select({
+            status: booking.status,
+            startsAt: booking.startsAt,
+            endsAt: booking.endsAt,
+            bufferBeforeMin: service.bufferBeforeMin,
+            bufferAfterMin: service.bufferAfterMin,
+          })
+          .from(booking)
+          .innerJoin(service, eq(service.id, booking.serviceId))
+          .where(
+            and(
+              eq(booking.id, input.bookingId),
+              eq(booking.businessId, input.businessId),
+            ),
+          )
+          .for("update", { of: booking });
+        if (!b || b.status !== "confirmed")
+          return {
+            ok: false,
+            reason: "not_allowed",
+            message: "Only a confirmed booking can be moved.",
+          };
+        if (b.startsAt.getTime() === input.start.getTime()) return { ok: true };
+        was = { startsAt: b.startsAt, endsAt: b.endsAt };
+        const length = b.endsAt.getTime() - b.startsAt.getTime();
+        const ends = new Date(input.start.getTime() + length);
+        await tx
+          .update(booking)
+          .set({
+            startsAt: input.start,
+            endsAt: ends,
+            blocked: {
+              start: new Date(
+                input.start.getTime() - b.bufferBeforeMin * MINUTE,
+              ),
+              end: new Date(ends.getTime() + b.bufferAfterMin * MINUTE),
+            },
+          })
+          .where(eq(booking.id, input.bookingId));
+        await tx.insert(bookingEvent).values({
+          bookingId: input.bookingId,
+          type: "rescheduled",
+          actorType: input.actor.type,
+          actorId: input.actor.id,
+          data: {
+            from: b.startsAt.toISOString(),
+            to: input.start.toISOString(),
+          },
+        });
+        return { ok: true };
+      },
+    );
+    if (result.ok && was) {
+      await emit({
+        name: "booking/rescheduled",
+        data: {
+          bookingId: input.bookingId,
+          startsAt: input.start.toISOString(),
+        },
+      });
+      await announceBooking(db, input.bookingId, "updated", was);
+    }
+    return result;
+  } catch (error) {
+    if (pgCode(error).code === "23P01") return { ok: false, reason: "taken" };
+    throw error;
+  }
 }

@@ -53,6 +53,8 @@ export async function announceBooking(
   db: Database,
   bookingId: string,
   change: BookingChange,
+  /** Where it was before a move, so that day's times free up too. */
+  was?: { startsAt: Date; endsAt: Date },
 ) {
   const p = pusher();
   if (!p) return;
@@ -77,7 +79,14 @@ export async function announceBooking(
       {
         channel: availabilityChannel(b.businessId),
         name: "changed",
-        data: { dates: datesOf(b.startsAt, b.endsAt, b.timezone) },
+        data: {
+          dates: [
+            ...new Set([
+              ...datesOf(b.startsAt, b.endsAt, b.timezone),
+              ...(was ? datesOf(was.startsAt, was.endsAt, b.timezone) : []),
+            ]),
+          ],
+        },
       },
     ]);
   } catch (error) {

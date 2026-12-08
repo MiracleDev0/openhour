@@ -1,10 +1,22 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  sql,
+  ne,
+} from "drizzle-orm";
 import { computeAvailability, type DayAvailability } from "@/core/availability";
 import { fromRules } from "@/core/hours";
 import { addDays, wallClockToInstant, type PlainDate } from "@/core/time";
 import { isUuid } from "@/features/business/queries";
+import { changeTerms } from "@/core/cancellation";
 import { db } from "@/server/db";
 import {
   availabilityRule,
@@ -89,6 +101,7 @@ export async function getAvailability({
   from,
   days,
   now = new Date(),
+  ignoreBookingId,
 }: {
   biz: BookingBusiness;
   svc: BookableService;
@@ -97,6 +110,8 @@ export async function getAvailability({
   from: PlainDate;
   days: number;
   now?: Date;
+  /** A booking being moved: its own time doesn't count as taken. */
+  ignoreBookingId?: string;
 }): Promise<DayAvailability[]> {
   const to = addDays(from, days - 1);
   const team = staffId ? svc.team.filter((s) => s.id === staffId) : svc.team;
@@ -144,6 +159,7 @@ export async function getAvailability({
         and(
           inArray(booking.staffId, ids),
           sql`${booking.blocked} && ${window}::tstzrange`,
+          ignoreBookingId ? ne(booking.id, ignoreBookingId) : undefined,
           or(
             eq(booking.status, "confirmed"),
             and(
@@ -179,6 +195,7 @@ export async function getBookingByToken(slug: string, token: string) {
       id: booking.id,
       businessId: booking.businessId,
       serviceId: booking.serviceId,
+      staffId: booking.staffId,
       status: booking.status,
       holdExpiresAt: booking.holdExpiresAt,
       startsAt: booking.startsAt,
@@ -194,6 +211,7 @@ export async function getBookingByToken(slug: string, token: string) {
       businessPhone: business.phone,
       businessAddress: business.address,
       timezone: business.timezone,
+      cancelWindowHours: business.cancelWindowHours,
     })
     .from(booking)
     .innerJoin(service, eq(service.id, booking.serviceId))
@@ -225,7 +243,15 @@ export async function getBookingByToken(slug: string, token: string) {
     row.status === "held" &&
     !!row.holdExpiresAt &&
     row.holdExpiresAt.getTime() > Date.now();
-  return { ...row, holdRunning, payment: settled ?? payments[0] ?? null };
+  const shown = settled ?? payments[0] ?? null;
+  // What the customer may still do online, by the business's rules.
+  const terms = changeTerms({
+    startsAt: row.startsAt,
+    now: new Date(),
+    windowHours: row.cancelWindowHours,
+    paidKobo: shown?.status === "success" ? shown.amountKobo : 0,
+  });
+  return { ...row, holdRunning, payment: shown, terms };
 }
 
 export type BookingByToken = NonNullable<

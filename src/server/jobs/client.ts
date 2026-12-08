@@ -15,8 +15,16 @@ export type BookingConfirmed = {
 };
 export type BookingCancelled = {
   name: "booking/cancelled";
-  /** refundKobo: set when the deposit is going back. */
-  data: { bookingId: string; refundKobo?: number };
+  /**
+   * refundKobo: the deposit is going back. keptKobo: the customer cancelled
+   * inside the window, so the business keeps it.
+   */
+  data: { bookingId: string; refundKobo?: number; keptKobo?: number };
+};
+export type BookingRescheduled = {
+  name: "booking/rescheduled";
+  /** startsAt: the new time, so a later move can call this run off. */
+  data: { bookingId: string; startsAt: string };
 };
 export type StaffInvited = {
   name: "team/invited";
@@ -24,7 +32,11 @@ export type StaffInvited = {
   data: { staffId: string };
 };
 export type AppEvent =
-  BookingHeld | BookingConfirmed | BookingCancelled | StaffInvited;
+  | BookingHeld
+  | BookingConfirmed
+  | BookingCancelled
+  | BookingRescheduled
+  | StaffInvited;
 
 /**
  * Sends an event after the database work has committed. Never throws: the

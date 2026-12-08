@@ -166,19 +166,30 @@ const contactLine = (b: BookingEmailData) =>
 const footerFor = (b: BookingEmailData) =>
   `You're getting this because you booked with ${b.businessName} on OpenHour. Your booking page has the details at any time.`;
 
-export function BookingConfirmedEmail({ b }: { b: BookingEmailData }) {
+export function BookingConfirmedEmail({
+  b,
+  moved = false,
+}: {
+  b: BookingEmailData;
+  /** The booking moved to this new time. */
+  moved?: boolean;
+}) {
   const when = `${formatInstant(b.startsAt, b.timezone, "long")} at ${formatInstant(b.startsAt, b.timezone)}`;
   return (
     <Layout preview={`${b.serviceName} on ${when}`} footer={footerFor(b)}>
       <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
-        Booking confirmed
+        {moved ? "Booking moved" : "Booking confirmed"}
       </Text>
       <Heading as="h1" style={h1}>
-        You&apos;re booked, {firstName(b.customerName)}.
+        {moved
+          ? `Your new time, ${firstName(b.customerName)}.`
+          : `You're booked, ${firstName(b.customerName)}.`}
       </Heading>
       <Text style={p}>
-        {b.businessName} is expecting you on {when}. The attached file adds it
-        to your calendar.
+        {b.businessName} is expecting you on {when}.{" "}
+        {moved
+          ? "The attached file updates the entry in your calendar."
+          : "The attached file adds it to your calendar."}
       </Text>
       <Details b={b} accent={color.ledger} />
       <Button href={b.link} style={button}>
@@ -218,10 +229,13 @@ export function BookingReminderEmail({ b }: { b: BookingEmailData }) {
 export function BookingCancelledEmail({
   b,
   refundKobo,
+  keptKobo,
 }: {
   b: BookingEmailData;
   /** Set when the deposit is going back. */
   refundKobo?: number;
+  /** Set when they cancelled inside the window and the deposit is kept. */
+  keptKobo?: number;
 }) {
   return (
     <Layout
@@ -240,7 +254,9 @@ export function BookingCancelledEmail({
         {formatInstant(b.startsAt, b.timezone)} won&apos;t go ahead.
         {refundKobo
           ? ` Your ${formatNaira(refundKobo)} deposit is being refunded; it can take a few days to show.`
-          : ""}
+          : keptKobo
+            ? ` As it was cancelled inside ${b.businessName}'s free-cancellation window, the ${formatNaira(keptKobo)} deposit isn't refunded.`
+            : ""}
       </Text>
       <Details b={b} accent={color.held} />
       <Text style={p}>
