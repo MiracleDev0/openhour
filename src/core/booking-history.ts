@@ -31,6 +31,7 @@ function who(e: HistoryEntry): string {
 
 const EMAILS: Record<string, string> = {
   confirmation_email: "Confirmation email",
+  reschedule_email: "New-time email",
   reminder_email: "Reminder email",
   cancellation_email: "Cancellation email",
 };
@@ -65,6 +66,8 @@ export function describeEvent(e: HistoryEntry): string {
     }
     case "refunded":
       return "Deposit refunded through Paystack";
+    case "rescheduled":
+      return `Moved to a new time by ${who(e)}`;
     case "completed":
       return `Marked completed by ${who(e)}`;
     case "no_show":

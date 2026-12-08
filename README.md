@@ -72,6 +72,12 @@ The dashboard's Today view is a paper-diary day: a column per staff member, a li
 - Marking a booking completed or a no-show updates at once and rolls back with a reason if the server refuses (for example, before the appointment has started). Staff can mark only their own bookings.
 - Cancelling asks for a reason and says before anything changes whether the deposit will be refunded. An owner's cancellation refunds a paid deposit in full: it's tried straight away, and an Inngest job retries if Paystack was down.
 
+### Customers change their own bookings
+
+The link in every email is the customer's own page for the booking. Before the business's free-cancellation window (24 hours by default, set in plain words in Settings) they can move it to another free time with the same person, or cancel it and get a paid deposit back in full. Inside the window they can still cancel, but the deposit is kept, and the page says so before they confirm. The rules live in one pure function ([`src/core/cancellation.ts`](src/core/cancellation.ts)) and are checked again on the server with the server's clock.
+
+A move updates the same booking row, so the exclusion constraint decides whether the new time is free, as it does for a new booking. The customer gets a "Moved" email whose calendar file updates the existing entry, and the old reminder stands down because every send checks the time is still the one it was planned for.
+
 ### Live, without leaking
 
 New and changed bookings show up on an open dashboard within a second or two, and a time someone just took disappears from other customers' pages while they're choosing. It runs on [Pusher Channels](https://pusher.com/channels), because Vercel functions can't hold WebSockets ([`src/server/realtime.ts`](src/server/realtime.ts)).

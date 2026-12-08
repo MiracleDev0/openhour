@@ -5,7 +5,12 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { formatNaira } from "@/core/money";
 import { formatInstant, zoneCity } from "@/core/time";
-import { checkPayment, payDeposit } from "@/features/booking/actions";
+import {
+  cancelMyBooking,
+  checkPayment,
+  payDeposit,
+} from "@/features/booking/actions";
+import { CancelMyBooking } from "@/features/booking/components/manage-booking";
 import { BookingSteps } from "@/features/booking/components/booking-steps";
 import { ConfirmingPayment } from "@/features/booking/components/confirming-payment";
 import { HoldCountdown } from "@/features/booking/components/hold-countdown";
@@ -112,6 +117,63 @@ function Contact({ b }: { b: BookingByToken }) {
   );
 }
 
+/** Change or cancel, by the business's rules, said in plain words. */
+function ManageSection({
+  b,
+  slug,
+  token,
+}: {
+  b: BookingByToken;
+  slug: string;
+  token: string;
+}) {
+  const t = b.terms;
+  if (!t.canCancel)
+    return (
+      <p className="mt-6 text-sm text-ink-2">
+        Need anything? <Contact b={b} />
+      </p>
+    );
+  const until = `${formatInstant(t.freeUntil, b.timezone)} on ${formatInstant(t.freeUntil, b.timezone, "long")}`;
+  const consequence = t.free
+    ? t.refundKobo
+      ? `It's free to cancel now: your ${formatNaira(t.refundKobo)} deposit will be refunded in full.`
+      : "It's free to cancel now."
+    : t.keptKobo
+      ? `It's less than ${b.cancelWindowHours} hours before your appointment, so your ${formatNaira(t.keptKobo)} deposit won't be refunded.`
+      : "Nothing was paid, so cancelling costs you nothing.";
+  return (
+    <section aria-labelledby="manage-title" className="mt-8 space-y-4">
+      <h2 id="manage-title" className="font-display text-xl">
+        Need to change it?
+      </h2>
+      <p className="text-sm text-ink-2">
+        {t.free ? (
+          `You can move or cancel this booking for free until ${until}.`
+        ) : (
+          <>
+            Free changes ended at {until}. Need to move it? <Contact b={b} />
+          </>
+        )}
+      </p>
+      <div className="flex flex-wrap items-start gap-3">
+        {t.canReschedule ? (
+          <Link
+            href={`/${slug}/booked/${token}/change`}
+            className={buttonVariants({ size: "lg" })}
+          >
+            Change time
+          </Link>
+        ) : null}
+        <CancelMyBooking
+          action={cancelMyBooking.bind(null, slug, token)}
+          consequence={consequence}
+        />
+      </div>
+    </section>
+  );
+}
+
 async function Booking({ params, searchParams }: Props) {
   await connection();
   const [{ business: slug, token }, query] = await Promise.all([
@@ -131,6 +193,7 @@ async function Booking({ params, searchParams }: Props) {
     </Link>
   );
 
+  const moved = query.moved === "1";
   // Back from Paystack: Paystack adds ?reference= to the link.
   const reference =
     typeof query.reference === "string" ? query.reference : undefined;
@@ -225,6 +288,22 @@ async function Booking({ params, searchParams }: Props) {
           labelClass="text-held"
           title="This booking was cancelled."
         >
+          {b.payment?.status === "refund_due" ||
+          b.payment?.status === "refunded" ? (
+            <p className="mt-2 text-ink-2">
+              Your {formatNaira(b.payment.amountKobo)} deposit{" "}
+              {b.payment.status === "refunded"
+                ? "has been refunded"
+                : "is being refunded"}
+              ; it can take a few days to show.
+            </p>
+          ) : b.payment?.status === "success" ? (
+            <p className="mt-2 text-ink-2">
+              It was cancelled inside {b.businessName}&apos;s free-cancellation
+              window, so the {formatNaira(b.payment.amountKobo)} deposit
+              isn&apos;t refunded.
+            </p>
+          ) : null}
           <p className="mt-2 text-ink-2">
             Questions? <Contact b={b} />
           </p>
@@ -237,19 +316,22 @@ async function Booking({ params, searchParams }: Props) {
   return (
     <>
       <Header
-        label="Booking confirmed"
+        label={moved ? "Booking moved" : "Booking confirmed"}
         labelClass="text-ledger"
-        title={`You're booked, ${firstName}.`}
+        title={
+          moved
+            ? `Your new time, ${firstName}.`
+            : `You're booked, ${firstName}.`
+        }
       >
         <p className="mt-2 text-ink-2">
-          Save this page or take a screenshot. It&apos;s your record of the
-          booking.
+          {moved
+            ? "We've emailed you the new time, with a calendar update."
+            : "Save this page or take a screenshot. It's your record of the booking."}
         </p>
       </Header>
       <Summary b={b} accent="border-l-ledger" />
-      <p className="mt-6 text-sm text-ink-2">
-        Need to change or cancel? <Contact b={b} />
-      </p>
+      <ManageSection b={b} slug={slug} token={token} />
       {bookAgain}
     </>
   );

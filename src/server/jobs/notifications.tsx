@@ -33,6 +33,7 @@ import {
   inngest,
   type BookingCancelled,
   type BookingConfirmed,
+  type BookingRescheduled,
   type StaffInvited,
 } from "./client";
 
@@ -84,7 +85,7 @@ async function loadBooking(db: Database, bookingId: string) {
   return { row, data };
 }
 
-type Kind = "confirmation" | "reminder" | "cancellation";
+type Kind = "confirmation" | "reschedule" | "reminder" | "cancellation";
 
 /**
  * Sends one booking email if the booking is still in the state the email is
@@ -94,7 +95,7 @@ export async function sendBookingEmail(
   { db, mailer }: Deps,
   bookingId: string,
   kind: Kind,
-  opts: { expectedStart?: string; refundKobo?: number } = {},
+  opts: { expectedStart?: string; refundKobo?: number; keptKobo?: number } = {},
 ): Promise<{ startsAt: string; sent: boolean } | null> {
   const loaded = await loadBooking(db, bookingId);
   if (!loaded) return null;
@@ -121,24 +122,36 @@ export async function sendBookingEmail(
     description: `With ${data.staffName}. Your booking: ${data.link}`,
     url: data.link,
     method: kind === "cancellation" ? "CANCEL" : "PUBLISH",
-    sequence: kind === "cancellation" ? 1 : 0,
+    // Calendars apply an update only if its number is higher than the last.
+    sequence:
+      kind === "confirmation" || kind === "reminder"
+        ? 0
+        : Math.floor(Date.now() / 1000),
   });
 
   const content = await renderEmail(
     kind === "confirmation" ? (
       <BookingConfirmedEmail b={data} />
+    ) : kind === "reschedule" ? (
+      <BookingConfirmedEmail b={data} moved />
     ) : kind === "reminder" ? (
       <BookingReminderEmail b={data} />
     ) : (
-      <BookingCancelledEmail b={data} refundKobo={opts.refundKobo} />
+      <BookingCancelledEmail
+        b={data}
+        refundKobo={opts.refundKobo}
+        keptKobo={opts.keptKobo}
+      />
     ),
   );
   const subject =
     kind === "confirmation"
       ? `Booked: ${data.serviceName} at ${data.businessName}`
-      : kind === "reminder"
-        ? `Reminder: ${data.serviceName} at ${data.businessName}`
-        : `Cancelled: ${data.serviceName} at ${data.businessName}`;
+      : kind === "reschedule"
+        ? `Moved: ${data.serviceName} at ${data.businessName}`
+        : kind === "reminder"
+          ? `Reminder: ${data.serviceName} at ${data.businessName}`
+          : `Cancelled: ${data.serviceName} at ${data.businessName}`;
 
   const { sent } = await mailer.send({
     to: row.customerEmail,
@@ -217,6 +230,47 @@ export function notificationFunctions(deps: Deps) {
    * Confirmation now, reminder 24 hours before. Cancelling the booking stops
    * the run, so no reminder goes out for it.
    */
+  type Step = Parameters<
+    Parameters<typeof inngest.createFunction>[1]
+  >[0]["step"];
+
+  /** Send the first email, then the reminder 24 hours before, if still due. */
+  async function emailThenRemind(
+    step: Step,
+    bookingId: string,
+    first: "confirmation" | "reschedule",
+    expectedStart?: string,
+  ) {
+    const sentFirst = await step.run(`send-${first}`, () =>
+      sendBookingEmail(deps, bookingId, first, { expectedStart }),
+    );
+    if (!sentFirst) return { [first]: "no longer needed" };
+    const outcome = sentFirst.sent ? "sent" : "skipped";
+
+    // Decided inside a step so the answer is the same when the run replays.
+    const remindAt = await step.run("plan-reminder", () => {
+      const at = new Date(sentFirst.startsAt).getTime() - REMINDER_BEFORE_MS;
+      return at > Date.now() ? new Date(at).toISOString() : null;
+    });
+    if (!remindAt) return { [first]: outcome, reminder: "too soon" };
+
+    await step.sleepUntil("wait-for-reminder", new Date(remindAt));
+    const reminded = await step.run("send-reminder", () =>
+      sendBookingEmail(deps, bookingId, "reminder", {
+        expectedStart: sentFirst.startsAt,
+      }),
+    );
+    return {
+      [first]: outcome,
+      reminder: reminded ? "sent" : "no longer needed",
+    };
+  }
+
+  /**
+   * Confirmation now, reminder 24 hours before. Cancelling the booking stops
+   * the run; moving it leaves this run's reminder with nothing to do, since
+   * every send checks the time is still the one it was planned for.
+   */
   const bookingEmails = inngest.createFunction(
     {
       id: "booking-emails",
@@ -227,29 +281,30 @@ export function notificationFunctions(deps: Deps) {
     },
     async ({ event, step }) => {
       const { bookingId } = event.data as BookingConfirmed["data"];
-      const confirmed = await step.run("send-confirmation", () =>
-        sendBookingEmail(deps, bookingId, "confirmation"),
-      );
-      if (!confirmed) return { confirmation: "not confirmed" };
-      const confirmation = confirmed.sent ? "sent" : "skipped";
+      const result = await emailThenRemind(step, bookingId, "confirmation");
+      return result.confirmation === "no longer needed"
+        ? { confirmation: "not confirmed" }
+        : result;
+    },
+  );
 
-      // Decided inside a step so the answer is the same when the run replays.
-      const remindAt = await step.run("plan-reminder", () => {
-        const at = new Date(confirmed.startsAt).getTime() - REMINDER_BEFORE_MS;
-        return at > Date.now() ? new Date(at).toISOString() : null;
-      });
-      if (!remindAt) return { confirmation, reminder: "too soon" };
-
-      await step.sleepUntil("wait-for-reminder", new Date(remindAt));
-      const reminded = await step.run("send-reminder", () =>
-        sendBookingEmail(deps, bookingId, "reminder", {
-          expectedStart: confirmed.startsAt,
-        }),
-      );
-      return {
-        confirmation,
-        reminder: reminded ? "sent" : "no longer needed",
-      };
+  /** After a move: "Moved" with the new calendar entry, then a new reminder. */
+  const rescheduledEmails = inngest.createFunction(
+    {
+      id: "booking-rescheduled-emails",
+      triggers: [{ event: "booking/rescheduled" }],
+      cancelOn: [
+        { event: "booking/cancelled", match: "data.bookingId" },
+        // Moved again: the newer run takes over.
+        {
+          event: "booking/rescheduled",
+          if: "event.data.bookingId == async.data.bookingId && event.data.startsAt != async.data.startsAt",
+        },
+      ],
+    },
+    async ({ event, step }) => {
+      const { bookingId, startsAt } = event.data as BookingRescheduled["data"];
+      return emailThenRemind(step, bookingId, "reschedule", startsAt);
     },
   );
 
@@ -260,9 +315,13 @@ export function notificationFunctions(deps: Deps) {
       idempotency: "event.data.bookingId",
     },
     async ({ event, step }) => {
-      const { bookingId, refundKobo } = event.data as BookingCancelled["data"];
+      const { bookingId, refundKobo, keptKobo } =
+        event.data as BookingCancelled["data"];
       return step.run("send-cancellation", () =>
-        sendBookingEmail(deps, bookingId, "cancellation", { refundKobo }),
+        sendBookingEmail(deps, bookingId, "cancellation", {
+          refundKobo,
+          keptKobo,
+        }),
       );
     },
   );
@@ -275,5 +334,5 @@ export function notificationFunctions(deps: Deps) {
     },
   );
 
-  return [bookingEmails, cancellationEmail, inviteEmail];
+  return [bookingEmails, rescheduledEmails, cancellationEmail, inviteEmail];
 }

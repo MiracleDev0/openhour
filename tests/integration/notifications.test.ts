@@ -12,6 +12,7 @@ import {
   bookSlot,
   cancelBooking,
   markBooking,
+  rescheduleBooking,
   type BookSlotInput,
 } from "@/server/booking";
 import type { Database } from "@/server/db";
@@ -57,12 +58,13 @@ function inbox() {
 }
 
 function engines(mailer: Mailer) {
-  const [emails, cancellation, invite] = notificationFunctions({
+  const [emails, rescheduled, cancellation, invite] = notificationFunctions({
     db: db!,
     mailer,
   });
   return {
     emails: new InngestTestEngine({ function: emails }),
+    rescheduled: new InngestTestEngine({ function: rescheduled }),
     cancellation: new InngestTestEngine({ function: cancellation }),
     invite: new InngestTestEngine({ function: invite }),
   };
@@ -417,5 +419,94 @@ describe.skipIf(!db)("booking emails against a real database", () => {
       .from(booking)
       .where(eq(booking.id, bookingId));
     expect(row.status).toBe("no_show");
+  });
+
+  it("moves a booking, emails the new time and reminds about that one", async () => {
+    const { bookingId, start } = await confirmedBooking(5 * DAY);
+    const to = new Date(start.getTime() + DAY);
+    expect(
+      await rescheduleBooking(db!, {
+        bookingId,
+        businessId,
+        start: to,
+        actor: { type: "customer" },
+      }),
+    ).toEqual({ ok: true });
+    const [row] = await db!
+      .select({ startsAt: booking.startsAt, endsAt: booking.endsAt })
+      .from(booking)
+      .where(eq(booking.id, bookingId));
+    expect(row.startsAt.getTime()).toBe(to.getTime());
+    expect(row.endsAt.getTime() - row.startsAt.getTime()).toBe(60 * 60_000);
+    expect(await eventTypes(bookingId)).toContain("rescheduled");
+
+    const { sent, mailer } = inbox();
+    const { rescheduled } = engines(mailer);
+    const { result, ctx } = await rescheduled.execute({
+      events: [
+        {
+          name: "booking/rescheduled",
+          data: { bookingId, startsAt: to.toISOString() },
+        },
+      ],
+      steps: [skipSleep],
+    });
+    expect(result).toEqual({ reschedule: "sent", reminder: "sent" });
+    expect(ctx.step.sleepUntil).toHaveBeenCalledWith(
+      "wait-for-reminder",
+      new Date(to.getTime() - REMINDER_BEFORE_MS),
+    );
+    expect(sent[0].subject).toBe("Moved: Silk press at Gracey");
+    expect(sent[0].text).toMatch(/Your new time, Kemi\./i);
+    // Same calendar event, a newer version of it.
+    const ics = sent[0].attachments![0].content;
+    expect(ics).toContain(`UID:${bookingId}@openhour`);
+    expect(Number(ics.match(/SEQUENCE:(\d+)/)![1])).toBeGreaterThan(0);
+
+    // The first confirmation's reminder, for the old time, stands down.
+    const old = engines(inbox().mailer).emails;
+    const { result: stale } = await old.execute({
+      events: confirmedEvent(bookingId),
+      steps: [
+        {
+          id: "send-confirmation",
+          handler: () => ({ startsAt: start.toISOString(), sent: true }),
+        },
+        skipSleep,
+      ],
+    });
+    expect(stale).toEqual({
+      confirmation: "sent",
+      reminder: "no longer needed",
+    });
+  });
+
+  it("won't move onto someone else's time, or move a cancelled booking", async () => {
+    const first = await confirmedBooking(9 * DAY);
+    const second = await confirmedBooking(9 * DAY + 3 * 60 * 60_000);
+    expect(
+      await rescheduleBooking(db!, {
+        bookingId: first.bookingId,
+        businessId,
+        start: new Date(second.start.getTime() + 30 * 60_000),
+        actor: { type: "customer" },
+      }),
+    ).toEqual({ ok: false, reason: "taken" });
+
+    await cancelBooking(db!, {
+      bookingId: first.bookingId,
+      businessId,
+      actor: { type: "customer" },
+    });
+    expect(
+      (
+        await rescheduleBooking(db!, {
+          bookingId: first.bookingId,
+          businessId,
+          start: new Date(first.start.getTime() + DAY),
+          actor: { type: "customer" },
+        })
+      ).ok,
+    ).toBe(false);
   });
 });

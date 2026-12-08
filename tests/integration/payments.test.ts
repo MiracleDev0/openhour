@@ -247,6 +247,25 @@ describe.skipIf(!db)("deposits against a real database", () => {
       expect(await paymentOf(reference)).toBe("refunded");
     });
 
+    it("keeps the deposit when the customer cancels inside the window", async () => {
+      const at = freshDay();
+      const ps = fakePaystack();
+      const { bookingId, reference } = await heldBooking(at(10));
+      ps.pay(reference);
+      await settlePayment(db!, ps.client, reference, "return");
+      expect(
+        await cancelBooking(db!, {
+          bookingId,
+          businessId,
+          actor: { type: "customer" },
+          keepDeposit: true,
+        }),
+      ).toEqual({ ok: true, keptKobo: DEPOSIT });
+      expect(await paymentOf(reference)).toBe("success");
+      expect(await sendDueRefunds(db!, ps.client, bookingId)).toBe(0);
+      expect(ps.calls.refunds).toEqual([]);
+    });
+
     it("has nothing to refund when the deposit wasn't paid", async () => {
       const at = freshDay();
       const { bookingId, reference } = await heldBooking(at(10));

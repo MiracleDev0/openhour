@@ -8,15 +8,20 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { nearestSlots } from "@/core/availability";
+import { changeTerms } from "@/core/cancellation";
 import { formatInstant, instantToWallClock } from "@/core/time";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
-import { bookSlot } from "@/server/booking";
+import { bookSlot, cancelBooking, rescheduleBooking } from "@/server/booking";
 import { bookingLinkToken } from "@/server/booking-links";
 import { db } from "@/server/db";
 import { booking, payment } from "@/server/db/schema";
 import { emit } from "@/server/jobs/client";
 import { paystack } from "@/server/paystack";
-import { settlePayment, startCheckout } from "@/server/payments";
+import {
+  sendDueRefunds,
+  settlePayment,
+  startCheckout,
+} from "@/server/payments";
 import {
   getAvailability,
   getBookableService,
@@ -240,4 +245,122 @@ export async function checkPayment(
     console.error("check payment failed", error);
     return { settled: false };
   }
+}
+
+export type ManageState = { error?: string };
+
+/** What the customer has actually paid, for the cancellation rules. */
+const paidKobo = (
+  b: NonNullable<Awaited<ReturnType<typeof getBookingByToken>>>,
+) => (b.payment?.status === "success" ? b.payment.amountKobo : 0);
+
+/**
+ * The customer cancels from their private link. Before the business's
+ * window it's free and a paid deposit is refunded; inside it, the deposit is
+ * kept. The rules are checked here, on the server, with the server's clock.
+ */
+export async function cancelMyBooking(
+  slug: string,
+  token: string,
+  _: ManageState,
+  form: FormData,
+): Promise<ManageState> {
+  const b = await getBookingByToken(slug, token);
+  if (!b || b.status !== "confirmed")
+    return { error: "This booking can't be cancelled online any more." };
+  const terms = changeTerms({
+    startsAt: b.startsAt,
+    now: new Date(),
+    windowHours: b.cancelWindowHours,
+    paidKobo: paidKobo(b),
+  });
+  if (!terms.canCancel)
+    return {
+      error: `Your appointment has started. Contact ${b.businessName} instead.`,
+    };
+  const reason = formText(form, "reason").trim().slice(0, 300);
+  const result = await cancelBooking(db, {
+    bookingId: b.id,
+    businessId: b.businessId,
+    actor: { type: "customer" },
+    reason: reason || undefined,
+    refundDeposit: terms.free,
+    keepDeposit: !terms.free,
+  });
+  if (!result.ok) return { error: result.reason };
+  if (result.refundKobo) {
+    try {
+      await sendDueRefunds(db, paystack, b.id);
+    } catch (error) {
+      // Still refund_due: the refund-deposit job tries again.
+      console.error("refund failed; will retry", { bookingId: b.id, error });
+    }
+  }
+  refresh();
+  return {};
+}
+
+/**
+ * The customer moves their booking to another free time with the same
+ * person. Only before the window; the time must be one the page offered.
+ */
+export async function moveMyBooking(
+  slug: string,
+  token: string,
+  _: ManageState,
+  form: FormData,
+): Promise<ManageState> {
+  const b = await getBookingByToken(slug, token);
+  if (!b || b.status !== "confirmed")
+    return { error: "This booking can't be moved online any more." };
+  const now = new Date();
+  const terms = changeTerms({
+    startsAt: b.startsAt,
+    now,
+    windowHours: b.cancelWindowHours,
+    paidKobo: paidKobo(b),
+  });
+  if (!terms.canReschedule)
+    return {
+      error: `It's too close to your appointment to move it online. Call ${b.businessName} instead.`,
+    };
+
+  const start = new Date(formText(form, "start"));
+  if (Number.isNaN(start.getTime())) return { error: "Pick a time first." };
+  const [biz, svc] = await Promise.all([
+    getBookingBusiness(slug),
+    getBookableService(b.businessId, b.serviceId),
+  ]);
+  if (!biz || !svc || !svc.team.some((s) => s.id === b.staffId))
+    return {
+      error: `This service can't be moved online. Call ${b.businessName} instead.`,
+    };
+  // Only a time that's really free: hours, notice, time off and other bookings.
+  const day = instantToWallClock(start, biz.timezone).date;
+  const [free] = await getAvailability({
+    biz,
+    svc,
+    staffId: b.staffId,
+    from: day,
+    days: 1,
+    now,
+    ignoreBookingId: b.id,
+  });
+  if (!free?.slots.some((s) => s.start.getTime() === start.getTime()))
+    return { error: "That time isn't free any more. Pick another." };
+
+  const moved = await rescheduleBooking(db, {
+    bookingId: b.id,
+    businessId: b.businessId,
+    start,
+    actor: { type: "customer" },
+  });
+  if (!moved.ok)
+    return {
+      error:
+        moved.reason === "taken"
+          ? "Someone just booked that time. Pick another."
+          : (moved.message ?? "This booking can't be moved."),
+    };
+  redirect(`/${slug}/booked/${token}?moved=1`);
 }

@@ -66,6 +66,15 @@ describe("describeEvent", () => {
     ).toBe("Marked as a no-show by Ada Okafor");
   });
 
+  it("says who moved it", () => {
+    expect(
+      describeEvent(entry({ type: "rescheduled", actorType: "customer" })),
+    ).toBe("Moved to a new time by the customer");
+    expect(
+      describeEvent(entry({ type: "reschedule_email", data: { sent: true } })),
+    ).toBe("New-time email sent");
+  });
+
   it("falls back to readable words for anything new", () => {
     expect(describeEvent(entry({ type: "moved_by_owner" }))).toBe(
       "Moved by owner",
