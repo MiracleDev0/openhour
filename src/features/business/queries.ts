@@ -7,6 +7,7 @@ import {
   availabilityRule,
   business,
   organization,
+  previousSlug,
   service,
   staff,
   staffService,
@@ -278,4 +279,14 @@ export async function getBusinessSettings(businessId: string) {
     .innerJoin(organization, eq(organization.id, business.id))
     .where(eq(business.id, businessId));
   return row ?? null;
+}
+
+/** Links this business used before, newest first; they redirect to the current one. */
+export async function getPreviousSlugs(businessId: string) {
+  const rows = await db
+    .select({ slug: previousSlug.slug })
+    .from(previousSlug)
+    .where(eq(previousSlug.businessId, businessId))
+    .orderBy(desc(previousSlug.changedAt));
+  return rows.map((r) => r.slug);
 }

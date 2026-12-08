@@ -24,6 +24,7 @@ import {
 import { LiveTimes } from "@/features/realtime/live-times";
 import { cn } from "@/lib/cn";
 import { buttonVariants } from "@/ui/button";
+import { redirectIfMoved } from "@/features/business/moved";
 
 export const metadata: Metadata = {
   title: "Change your time",
@@ -55,7 +56,10 @@ async function ChangeTime({ params, searchParams }: Props) {
     searchParams,
   ]);
   const b = await getBookingByToken(slug, token);
-  if (!b) notFound();
+  if (!b) {
+    await redirectIfMoved(slug, `/booked/${token}/change`, query);
+    notFound();
+  }
   const back = `/${slug}/booked/${token}`;
   const header = (
     <header className="mb-6 border-b border-rule pb-5">

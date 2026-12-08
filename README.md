@@ -83,6 +83,10 @@ A move updates the same booking row, so the exclusion constraint decides whether
 
 **New booking** (or <kbd>N</kbd>) adds a booking for someone at the counter or on the phone: service, person, day, a free time, then their name and phone. It goes through the same `bookSlot` and exclusion constraint as an online booking, so it can't clash with one, and it offers only times inside working hours. Two things differ: there's no notice period, and the slot that has just started still counts, so a 10:00 slot can be given to someone who walks in at 10:05. There's no deposit, and email is optional: with one they get the usual emails and private link; without one, nothing is sent. Without an email, the same name and phone number count as the same customer. Staff can add bookings for themselves; the owner, for anyone. The history records who added it and whether it was a walk-in or a call.
 
+### Changing the booking link
+
+The link (`/gracey`) comes from the business name at sign-up and doesn't follow later renames, so links already shared keep working. The owner can change it in Settings. The old link is kept in `previous_slug`: opening it, or any page under it (a booking page, a time chosen in an email), is a permanent redirect to the same page on the new link, query string included. No other business can take an old link, at sign-up or in Settings, so old flyers can't be hijacked. The lookup only runs when a link isn't found, so normal pages pay nothing for it.
+
 ### Live, without leaking
 
 New and changed bookings show up on an open dashboard within a second or two, and a time someone just took disappears from other customers' pages while they're choosing. It runs on [Pusher Channels](https://pusher.com/channels), because Vercel functions can't hold WebSockets ([`src/server/realtime.ts`](src/server/realtime.ts)).

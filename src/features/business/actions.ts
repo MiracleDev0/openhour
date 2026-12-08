@@ -19,6 +19,7 @@ import {
   business,
   member,
   organization,
+  previousSlug,
   service,
   session,
   staff,
@@ -56,14 +57,18 @@ export async function createBusiness(
   let slug = "";
   // Two owners can pick the same name at once; the unique constraint decides.
   for (let attempt = 0; attempt < 3 && !slug; attempt++) {
-    const taken = new Set(
-      (
-        await db
-          .select({ slug: organization.slug })
-          .from(organization)
-          .where(like(organization.slug, `${base}%`))
-      ).map((r) => r.slug),
-    );
+    // Links other businesses used before count as taken: they redirect.
+    const [current, previous] = await Promise.all([
+      db
+        .select({ slug: organization.slug })
+        .from(organization)
+        .where(like(organization.slug, `${base}%`)),
+      db
+        .select({ slug: previousSlug.slug })
+        .from(previousSlug)
+        .where(like(previousSlug.slug, `${base}%`)),
+    ]);
+    const taken = new Set([...current, ...previous].map((r) => r.slug));
     const candidate = nextFreeSlug(base, taken);
     try {
       await db.transaction(async (tx) => {

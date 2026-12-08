@@ -42,6 +42,23 @@ export const tstzrange = customType<{ data: Period; driverData: string }>({
   },
 });
 
+/**
+ * Booking links a business used before it changed its link. Opening one
+ * redirects to the current link, and no other business can take it, so
+ * old flyers, posts and emails keep reaching the right place.
+ */
+export const previousSlug = pgTable(
+  "previous_slug",
+  {
+    slug: text("slug").primaryKey(),
+    businessId: text("business_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    changedAt: createdAt(),
+  },
+  (t) => [index("previous_slug_business_idx").on(t.businessId)],
+);
+
 /** Settings for one business. Shares its id with the Better Auth organization. */
 export const business = pgTable(
   "business",
