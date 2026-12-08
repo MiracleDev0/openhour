@@ -4,7 +4,7 @@ Booking and payments for people who work by the hour. Customers book and pay a d
 
 Built with Next.js, TypeScript and PostgreSQL. The full plan is in [docs/plan.md](docs/plan.md).
 
-> Work in progress: milestone M4 (emails). A proper README with a live demo comes in M7.
+> Work in progress: milestone M5 (dashboard and live updates). A proper README with a live demo comes in M7.
 
 ## Running it locally
 
@@ -63,6 +63,14 @@ Confirmation, reminder, cancellation and staff invite emails are written with Re
 - A cancellation sends a calendar file with the same event ID, so calendars remove the appointment.
 
 [`tests/integration/notifications.test.ts`](tests/integration/notifications.test.ts) runs the functions with Inngest's test engine against a real database and a fake inbox. Without Gmail configured, emails are skipped and logged.
+
+## Running the day
+
+The dashboard's Today view is a paper-diary day: a column per staff member, a line at the current time, and held bookings drawn with a dashed amber edge. `J`/`K` move between days, `T` comes back to today, `?` lists the shortcuts.
+
+- Opening a booking shows its details and full history (booked, paid, emails, cancelled, refunded), in a panel that the URL opens, so Back closes it.
+- Marking a booking completed or a no-show updates at once and rolls back with a reason if the server refuses (for example, before the appointment has started). Staff can mark only their own bookings.
+- Cancelling asks for a reason and says before anything changes whether the deposit will be refunded. An owner's cancellation refunds a paid deposit in full: it's tried straight away, and an Inngest job retries if Paystack was down.
 
 ## Layout
 

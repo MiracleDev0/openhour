@@ -1,36 +1,16 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
 import {
   button,
+  customerPage,
   expectAccessible,
   field,
+  fillDetails,
   heading,
   onboardedOwner,
 } from "./helpers";
 
 test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
-
-/** A customer in their own browser (same phone or desktop setup), with no account. */
-async function customerPage(browser: Browser) {
-  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } =
-    test.info().project.use;
-  const context = await browser.newContext({
-    viewport,
-    userAgent,
-    deviceScaleFactor,
-    isMobile,
-    hasTouch,
-  });
-  return context.newPage();
-}
-
-async function fillDetails(page: Page, name: string) {
-  await field(page, "Your name").fill(name);
-  await field(page, "Email").fill(
-    `${name.toLowerCase().replace(/\W+/g, ".")}@example.com`,
-  );
-  await field(page, "Phone").fill("0803 123 4567");
-}
 
 test("a customer books a free service and the owner sees it", async ({
   page,

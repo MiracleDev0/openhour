@@ -333,3 +333,25 @@ export async function handlePaystackWebhook(
     );
   return { status: 200, note: outcome };
 }
+
+/**
+ * Sends every refund still due on a booking, such as a deposit freed by
+ * cancelling. Safe to call again: each refund is sent once. Returns how many
+ * went out; throws if Paystack fails, so the caller can retry.
+ */
+export async function sendDueRefunds(
+  db: Database,
+  paystack: Paystack,
+  bookingId: string,
+): Promise<number> {
+  const due = await db
+    .select({ reference: payment.reference })
+    .from(payment)
+    .where(
+      and(eq(payment.bookingId, bookingId), eq(payment.status, "refund_due")),
+    );
+  let sent = 0;
+  for (const { reference } of due)
+    if (await refundPayment(db, paystack, reference)) sent += 1;
+  return sent;
+}

@@ -6,11 +6,15 @@ import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bookSlot, type BookSlotInput } from "@/server/booking";
+import { bookSlot, cancelBooking, type BookSlotInput } from "@/server/booking";
 import type { Database } from "@/server/db";
 import * as schema from "@/server/db/schema";
 import type { Paystack } from "@/server/paystack";
-import { handlePaystackWebhook, settlePayment } from "@/server/payments";
+import {
+  handlePaystackWebhook,
+  sendDueRefunds,
+  settlePayment,
+} from "@/server/payments";
 
 const {
   booking,
@@ -188,6 +192,76 @@ describe.skipIf(!db)("deposits against a real database", () => {
   });
 
   const webhookKeys: string[] = [];
+
+  describe("the owner cancels", () => {
+    it("refunds a paid deposit in full", async () => {
+      const at = freshDay();
+      const ps = fakePaystack();
+      const { bookingId, reference } = await heldBooking(at(10));
+      ps.pay(reference);
+      await settlePayment(db!, ps.client, reference, "return");
+
+      expect(
+        await cancelBooking(db!, {
+          bookingId,
+          businessId,
+          actor: { type: "owner" },
+          reason: "Stylist is ill",
+          refundDeposit: true,
+        }),
+      ).toEqual({ ok: true, refundKobo: DEPOSIT });
+      expect(await paymentOf(reference)).toBe("refund_due");
+
+      expect(await sendDueRefunds(db!, ps.client, bookingId)).toBe(1);
+      expect(await paymentOf(reference)).toBe("refunded");
+      expect(ps.calls.refunds).toEqual([reference]);
+      expect(await eventsOf(bookingId)).toEqual(
+        expect.arrayContaining(["cancelled", "refund_due", "refunded"]),
+      );
+      // Running it again sends nothing more.
+      expect(await sendDueRefunds(db!, ps.client, bookingId)).toBe(0);
+      expect(ps.calls.refunds).toHaveLength(1);
+    });
+
+    it("keeps the refund due if Paystack is down, and sends it on retry", async () => {
+      const at = freshDay();
+      const ps = fakePaystack();
+      const { bookingId, reference } = await heldBooking(at(10));
+      ps.pay(reference);
+      await settlePayment(db!, ps.client, reference, "return");
+      await cancelBooking(db!, {
+        bookingId,
+        businessId,
+        actor: { type: "owner" },
+        refundDeposit: true,
+      });
+
+      ps.failRefunds(true);
+      await expect(sendDueRefunds(db!, ps.client, bookingId)).rejects.toThrow(
+        "Paystack is down",
+      );
+      expect(await paymentOf(reference)).toBe("refund_due");
+
+      ps.failRefunds(false);
+      expect(await sendDueRefunds(db!, ps.client, bookingId)).toBe(1);
+      expect(await paymentOf(reference)).toBe("refunded");
+    });
+
+    it("has nothing to refund when the deposit wasn't paid", async () => {
+      const at = freshDay();
+      const { bookingId, reference } = await heldBooking(at(10));
+      expect(
+        await cancelBooking(db!, {
+          bookingId,
+          businessId,
+          actor: { type: "owner" },
+          refundDeposit: true,
+        }),
+      ).toEqual({ ok: true });
+      expect(await paymentOf(reference)).toBe("pending");
+      expect(await statusOf(bookingId)).toBe("cancelled");
+    });
+  });
 
   it("confirms a held booking once the deposit is paid", async () => {
     const at = freshDay();

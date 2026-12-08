@@ -4,5 +4,10 @@ import { db } from "../db";
 import { mailer } from "../email/mailer";
 import { expireHold } from "./expire-hold";
 import { notificationFunctions } from "./notifications";
+import { refundDeposit } from "./refunds";
 
-export const functions = [expireHold, ...notificationFunctions({ db, mailer })];
+export const functions = [
+  expireHold,
+  refundDeposit,
+  ...notificationFunctions({ db, mailer }),
+];

@@ -10,7 +10,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import { transition, type BookingStatus } from "@/core/booking-state";
 import type { Database } from "./db";
 import { emit } from "./jobs/client";
-import { booking, bookingEvent, customer } from "./db/schema";
+import { booking, bookingEvent, customer, payment } from "./db/schema";
 
 const MINUTE = 60_000;
 
@@ -197,12 +197,14 @@ export async function expireHoldIfStillHeld(
   });
 }
 
-export type CancelResult = { ok: true } | { ok: false; reason: string };
+export type CancelResult =
+  { ok: true; refundKobo?: number } | { ok: false; reason: string };
 
 /**
- * Cancels a held or confirmed booking and records who did it and why. The
- * cancellation email goes out, and the reminder is called off, once the
- * change is committed.
+ * Cancels a held or confirmed booking and records who did it and why. With
+ * refundDeposit, a paid deposit is marked refund_due in the same transaction;
+ * sendDueRefunds (payments.ts) sends it. The cancellation email goes out, and
+ * the reminder is called off, once the change is committed.
  */
 export async function cancelBooking(
   db: Database,
@@ -212,6 +214,7 @@ export async function cancelBooking(
     businessId: string;
     actor: { type: "customer" | "owner" | "staff" | "system"; id?: string };
     reason?: string;
+    refundDeposit?: boolean;
   },
 ): Promise<CancelResult> {
   const result = await db.transaction(async (tx): Promise<CancelResult> => {
@@ -241,12 +244,95 @@ export async function cancelBooking(
       actorId: input.actor.id,
       data: input.reason ? { reason: input.reason } : null,
     });
-    return { ok: true };
+    if (!input.refundDeposit) return { ok: true };
+
+    const paid = await tx
+      .update(payment)
+      .set({ status: "refund_due" })
+      .where(
+        and(
+          eq(payment.bookingId, input.bookingId),
+          eq(payment.status, "success"),
+        ),
+      )
+      .returning({
+        reference: payment.reference,
+        amountKobo: payment.amountKobo,
+      });
+    if (!paid.length) return { ok: true };
+    const refundKobo = paid.reduce((t, p) => t + p.amountKobo, 0);
+    await tx.insert(bookingEvent).values({
+      bookingId: input.bookingId,
+      type: "refund_due",
+      actorType: input.actor.type,
+      actorId: input.actor.id,
+      data: { reason: "booking cancelled", amountKobo: refundKobo },
+    });
+    return { ok: true, refundKobo };
   });
   if (result.ok)
     await emit({
       name: "booking/cancelled",
-      data: { bookingId: input.bookingId },
+      data: { bookingId: input.bookingId, refundKobo: result.refundKobo },
     });
   return result;
+}
+
+export type Outcome = "complete" | "mark_no_show";
+
+/**
+ * Records how a confirmed appointment went: it happened, or the customer
+ * didn't come. Only once it has started, and, for staff, only their own.
+ */
+export async function markBooking(
+  db: Database,
+  input: {
+    bookingId: string;
+    businessId: string;
+    outcome: Outcome;
+    actor: { type: "owner" | "staff"; id: string };
+    /** Set for staff: they can only mark their own bookings. */
+    staffId?: string;
+    now?: Date;
+  },
+): Promise<CancelResult> {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx): Promise<CancelResult> => {
+    const [b] = await tx
+      .select({
+        status: booking.status,
+        staffId: booking.staffId,
+        startsAt: booking.startsAt,
+      })
+      .from(booking)
+      .where(
+        and(
+          eq(booking.id, input.bookingId),
+          eq(booking.businessId, input.businessId),
+        ),
+      )
+      .for("update");
+    if (!b || (input.staffId && b.staffId !== input.staffId))
+      return { ok: false, reason: "That booking doesn't exist." };
+    const move = transition(b.status, input.outcome);
+    if (!move.ok) return { ok: false, reason: move.reason };
+    if (b.startsAt > now)
+      return {
+        ok: false,
+        reason: "You can mark this once the appointment has started.",
+      };
+    await tx
+      .update(booking)
+      .set({ status: move.to })
+      .where(eq(booking.id, input.bookingId));
+    await tx.insert(bookingEvent).values({
+      bookingId: input.bookingId,
+      type: move.to,
+      fromStatus: move.from,
+      toStatus: move.to,
+      actorType: input.actor.type,
+      actorId: input.actor.id,
+    });
+    return { ok: true };
+  });
 }
