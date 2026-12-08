@@ -101,6 +101,8 @@ export async function sendBookingEmail(
   const loaded = await loadBooking(db, bookingId);
   if (!loaded) return null;
   const { row, data } = loaded;
+  // Booked at the desk without an email: there's no one to write to.
+  if (!row.customerEmail) return null;
 
   const wanted = kind === "cancellation" ? "cancelled" : "confirmed";
   if (row.status !== wanted) return null;

@@ -190,7 +190,8 @@ export async function payDeposit(
   token: string,
 ): Promise<PayState> {
   const b = await getBookingByToken(slug, token);
-  if (!b) return { error: UNAVAILABLE };
+  // Held bookings come from the booking page, which always asks for an email.
+  if (!b || !b.customerEmail) return { error: UNAVAILABLE };
   if (!b.holdRunning) {
     refresh();
     return { error: "This time isn't being held any more." };

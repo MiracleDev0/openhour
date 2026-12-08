@@ -47,13 +47,17 @@ async function Customer({ params, searchParams }: Props) {
             >
               {person.phone}
             </a>
-            {" · "}
-            <a
-              href={`mailto:${person.email}`}
-              className="underline decoration-rule underline-offset-4 hover:decoration-ink"
-            >
-              {person.email}
-            </a>
+            {person.email ? (
+              <>
+                {" · "}
+                <a
+                  href={`mailto:${person.email}`}
+                  className="underline decoration-rule underline-offset-4 hover:decoration-ink"
+                >
+                  {person.email}
+                </a>
+              </>
+            ) : null}
           </>
         }
       />

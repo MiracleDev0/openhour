@@ -72,9 +72,11 @@ function Summary({ b, accent }: { b: BookingByToken; accent: string }) {
       <dt className="text-sm text-ink-2">Name</dt>
       <dd className="break-words">
         {b.customerName}
-        <span className="block text-sm break-all text-ink-2">
-          {b.customerEmail}
-        </span>
+        {b.customerEmail ? (
+          <span className="block text-sm break-all text-ink-2">
+            {b.customerEmail}
+          </span>
+        ) : null}
       </dd>
     </dl>
   );

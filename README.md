@@ -78,6 +78,10 @@ The link in every email is the customer's own page for the booking. Before the b
 
 A move updates the same booking row, so the exclusion constraint decides whether the new time is free, as it does for a new booking. The customer gets a "Moved" email whose calendar file updates the existing entry, and the old reminder stands down because every send checks the time is still the one it was planned for.
 
+### Walk-ins and phone bookings
+
+**New booking** (or <kbd>N</kbd>) adds a booking for someone at the counter or on the phone: service, person, day, a free time, then their name and phone. It goes through the same `bookSlot` and exclusion constraint as an online booking, so it can't clash with one, and it offers only times inside working hours. Two things differ: there's no notice period, and the slot that has just started still counts, so a 10:00 slot can be given to someone who walks in at 10:05. There's no deposit, and email is optional: with one they get the usual emails and private link; without one, nothing is sent. Without an email, the same name and phone number count as the same customer. Staff can add bookings for themselves; the owner, for anyone. The history records who added it and whether it was a walk-in or a call.
+
 ### Live, without leaking
 
 New and changed bookings show up on an open dashboard within a second or two, and a time someone just took disappears from other customers' pages while they're choosing. It runs on [Pusher Channels](https://pusher.com/channels), because Vercel functions can't hold WebSockets ([`src/server/realtime.ts`](src/server/realtime.ts)).

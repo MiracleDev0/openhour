@@ -69,14 +69,16 @@ export function BookingDetailView({
             {b.customerPhone}
           </a>
         </Row>
-        <Row term="Email">
-          <a
-            href={`mailto:${b.customerEmail}`}
-            className="underline decoration-rule underline-offset-4 hover:decoration-ink"
-          >
-            {b.customerEmail}
-          </a>
-        </Row>
+        {b.customerEmail ? (
+          <Row term="Email">
+            <a
+              href={`mailto:${b.customerEmail}`}
+              className="underline decoration-rule underline-offset-4 hover:decoration-ink"
+            >
+              {b.customerEmail}
+            </a>
+          </Row>
+        ) : null}
         {b.notes ? <Row term="Notes">{b.notes}</Row> : null}
       </dl>
 

@@ -305,6 +305,41 @@ describe.skipIf(!db)("booking emails against a real database", () => {
     });
   });
 
+  it("sends nothing for a walk-in who gave no email", async () => {
+    const start = new Date(Date.now() + 7 * DAY);
+    start.setUTCSeconds(0, 0);
+    const r = await bookSlot(db!, {
+      businessId,
+      staffId: ada,
+      service: svc,
+      start,
+      customer: { name: "Bisi Ojo", email: null, phone: "0803 555 0101" },
+      actor: { type: "owner", id: ownerId },
+      status: "confirmed",
+      manageTokenHash: randomUUID(),
+      idempotencyKey: randomUUID(),
+      source: { via: "dashboard", channel: "walk-in" },
+    });
+    if (!r.ok) throw new Error("couldn't book");
+    const { sent, mailer } = inbox();
+    const { emails, cancellation } = engines(mailer);
+
+    await emails.execute({
+      events: confirmedEvent(r.bookingId),
+      steps: [skipSleep],
+    });
+    await cancelBooking(db!, {
+      bookingId: r.bookingId,
+      businessId,
+      actor: { type: "owner", id: ownerId },
+      reason: "Closed early",
+    });
+    await cancellation.execute({
+      events: [{ name: "booking/cancelled", data: { bookingId: r.bookingId } }],
+    });
+    expect(sent).toHaveLength(0);
+  });
+
   it("won't cancel twice, or another business's booking", async () => {
     const { bookingId } = await confirmedBooking(7 * DAY);
     expect(

@@ -27,7 +27,10 @@ export type BookSlotInput = {
     depositKobo: number;
   };
   start: Date;
-  customer: { name: string; email: string; phone: string };
+  /** Email is null for someone booked at the desk who didn't give one. */
+  customer: { name: string; email: string | null; phone: string };
+  /** Who made it, when not the customer: the owner or staff, at the desk. */
+  actor?: { type: "owner" | "staff"; id: string };
   /** "confirmed" when nothing is owed; "held" while a deposit is paid. */
   status: Extract<BookingStatus, "held" | "confirmed">;
   /** For held bookings: when the hold runs out. */
@@ -81,6 +84,58 @@ async function expireLapsedHolds(
   );
 }
 
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Person = { name: string; phone: string };
+
+/** Customers are one per email per business; the latest name and phone win. */
+async function customerByEmail(
+  tx: Tx,
+  businessId: string,
+  c: Person & { email: string },
+) {
+  await tx
+    .insert(customer)
+    .values({ businessId, ...c })
+    .onConflictDoNothing();
+  const [person] = await tx
+    .update(customer)
+    .set({ name: c.name, phone: c.phone })
+    .where(
+      and(
+        eq(customer.businessId, businessId),
+        sql`lower(${customer.email}) = ${c.email}`,
+      ),
+    )
+    .returning({ id: customer.id });
+  return person;
+}
+
+/**
+ * Without an email, the same name and phone number is the same person, so a
+ * regular who walks in again keeps one record. Anyone else is new.
+ */
+async function customerByNameAndPhone(tx: Tx, businessId: string, c: Person) {
+  const digits = (v: unknown) => sql`regexp_replace(${v}, '[^0-9]', '', 'g')`;
+  const [known] = await tx
+    .select({ id: customer.id })
+    .from(customer)
+    .where(
+      and(
+        eq(customer.businessId, businessId),
+        sql`lower(${customer.name}) = lower(${c.name})`,
+        sql`${digits(customer.phone)} = ${digits(c.phone)}`,
+      ),
+    )
+    .orderBy(sql`${customer.updatedAt} desc`)
+    .limit(1);
+  if (known) return known;
+  const [created] = await tx
+    .insert(customer)
+    .values({ businessId, ...c, email: null })
+    .returning({ id: customer.id });
+  return created;
+}
+
 export async function bookSlot(
   db: Database,
   input: BookSlotInput,
@@ -88,26 +143,18 @@ export async function bookSlot(
   const now = input.now ?? new Date();
   const { service: svc, start } = input;
   const ends = new Date(start.getTime() + svc.durationMin * MINUTE);
-  const email = input.customer.email.trim().toLowerCase();
+  const email = input.customer.email?.trim().toLowerCase() || null;
 
   try {
     const bookingId = await db.transaction(async (tx) => {
       await expireLapsedHolds(tx, input.staffId, now);
 
-      await tx
-        .insert(customer)
-        .values({ businessId: input.businessId, ...input.customer, email })
-        .onConflictDoNothing();
-      const [person] = await tx
-        .update(customer)
-        .set({ name: input.customer.name, phone: input.customer.phone })
-        .where(
-          and(
-            eq(customer.businessId, input.businessId),
-            sql`lower(${customer.email}) = ${email}`,
-          ),
-        )
-        .returning({ id: customer.id });
+      const person = email
+        ? await customerByEmail(tx, input.businessId, {
+            ...input.customer,
+            email,
+          })
+        : await customerByNameAndPhone(tx, input.businessId, input.customer);
 
       const [created] = await tx
         .insert(booking)
@@ -135,8 +182,8 @@ export async function bookSlot(
         bookingId: created.id,
         type: "created",
         toStatus: input.status,
-        actorType: "customer",
-        actorId: person.id,
+        actorType: input.actor?.type ?? "customer",
+        actorId: input.actor?.id ?? person.id,
         data: input.source,
       });
       return created.id;
