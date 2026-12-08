@@ -24,6 +24,7 @@ import {
 } from "@/server/jobs/notifications";
 
 const {
+  availabilityRule,
   booking,
   bookingEvent,
   business,
@@ -33,6 +34,7 @@ const {
   service,
   staff,
   staffInvitation,
+  staffService,
   user,
 } = schema;
 
@@ -338,6 +340,71 @@ describe.skipIf(!db)("booking emails against a real database", () => {
       events: [{ name: "booking/cancelled", data: { bookingId: r.bookingId } }],
     });
     expect(sent).toHaveLength(0);
+  });
+
+  it("when the business cancels, says sorry and offers the nearest free times", async () => {
+    // Ada works every day, 09:00 to 17:00, and does the service.
+    await db!.insert(staffService).values({ staffId: ada, serviceId: svc.id });
+    await db!.insert(availabilityRule).values(
+      [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+        staffId: ada,
+        weekday,
+        startMin: 9 * 60,
+        endMin: 17 * 60,
+      })),
+    );
+    const { bookingId, start } = await confirmedBooking(12 * DAY);
+    const { sent, mailer } = inbox();
+    const { cancellation } = engines(mailer);
+
+    await cancelBooking(db!, {
+      bookingId,
+      businessId,
+      actor: { type: "owner", id: ownerId },
+      reason: "Stylist is ill",
+    });
+    await cancellation.execute({
+      events: [{ name: "booking/cancelled", data: { bookingId } }],
+    });
+
+    expect(sent).toHaveLength(1);
+    const html = sent[0].html;
+    expect(html).toContain("We&#x27;re sorry");
+    expect(html).toContain("Stylist is ill");
+    // Three one-tap links to book a nearby time with Ada.
+    const links = [...html.matchAll(/href="([^"]*\/details\?[^"]*)"/g)].map(
+      (m) => new URL(m[1].replaceAll("&amp;", "&")),
+    );
+    expect(links).toHaveLength(3);
+    for (const l of links) {
+      expect(l.pathname).toBe(
+        `/gracey-${businessId.slice(0, 8)}/book/${svc.id}/details`,
+      );
+      expect(l.searchParams.get("staff")).toBe(ada);
+      const at = new Date(l.searchParams.get("start")!).getTime();
+      // Near the cancelled time, and not the cancelled time itself.
+      expect(at).not.toBe(start.getTime());
+      expect(Math.abs(at - start.getTime())).toBeLessThan(DAY);
+    }
+    expect(sent[0].text).toContain("See all times for Silk press");
+    expect(sent[0].text).toContain("Their reason: “Stylist is ill”.");
+  });
+
+  it("when the customer cancels, there's no apology or offer", async () => {
+    const { bookingId } = await confirmedBooking(13 * DAY);
+    const { sent, mailer } = inbox();
+    const { cancellation } = engines(mailer);
+    await cancelBooking(db!, {
+      bookingId,
+      businessId,
+      actor: { type: "customer", id: "someone" },
+    });
+    await cancellation.execute({
+      events: [{ name: "booking/cancelled", data: { bookingId } }],
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].html).toContain("Your booking is cancelled.");
+    expect(sent[0].html).not.toContain("/details?");
   });
 
   it("won't cancel twice, or another business's booking", async () => {
