@@ -34,6 +34,7 @@ function who(e: HistoryEntry): string {
 const EMAILS: Record<string, string> = {
   confirmation_email: "Confirmation email",
   reschedule_email: "New-time email",
+  reassign_email: "New-person email",
   reminder_email: "Reminder email",
   cancellation_email: "Cancellation email",
 };
@@ -72,6 +73,13 @@ export function describeEvent(e: HistoryEntry): string {
       return "Deposit refunded through Paystack";
     case "rescheduled":
       return `Moved to a new time by ${who(e)}`;
+    case "reassigned": {
+      const from = field(e.data, "from");
+      const to = field(e.data, "to");
+      return typeof from === "string" && typeof to === "string"
+        ? `Moved from ${from} to ${to} by ${who(e)}`
+        : `Moved to someone else by ${who(e)}`;
+    }
     case "completed":
       return `Marked completed by ${who(e)}`;
     case "no_show":

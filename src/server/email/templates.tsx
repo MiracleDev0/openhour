@@ -170,25 +170,36 @@ const footerFor = (b: BookingEmailData) =>
 export function BookingConfirmedEmail({
   b,
   moved = false,
+  reassignedFrom,
 }: {
   b: BookingEmailData;
   /** The booking moved to this new time. */
   moved?: boolean;
+  /** Same time, now with someone else: who it was with before. */
+  reassignedFrom?: string;
 }) {
   const when = `${formatInstant(b.startsAt, b.timezone, "long")} at ${formatInstant(b.startsAt, b.timezone)}`;
   return (
     <Layout preview={`${b.serviceName} on ${when}`} footer={footerFor(b)}>
       <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
-        {moved ? "Booking moved" : "Booking confirmed"}
+        {reassignedFrom
+          ? "Booking updated"
+          : moved
+            ? "Booking moved"
+            : "Booking confirmed"}
       </Text>
       <Heading as="h1" style={h1}>
-        {moved
-          ? `Your new time, ${firstName(b.customerName)}.`
-          : `You're booked, ${firstName(b.customerName)}.`}
+        {reassignedFrom
+          ? `Same time, now with ${b.staffName}.`
+          : moved
+            ? `Your new time, ${firstName(b.customerName)}.`
+            : `You're booked, ${firstName(b.customerName)}.`}
       </Heading>
       <Text style={p}>
-        {b.businessName} is expecting you on {when}.{" "}
-        {moved
+        {reassignedFrom
+          ? `${reassignedFrom} isn't available then, so ${b.staffName} will look after you instead. Nothing else has changed: ${b.businessName} is still expecting you on ${when}. `
+          : `${b.businessName} is expecting you on ${when}. `}
+        {moved || reassignedFrom
           ? "The attached file updates the entry in your calendar."
           : "The attached file adds it to your calendar."}
       </Text>

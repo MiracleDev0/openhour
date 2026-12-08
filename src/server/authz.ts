@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -9,9 +9,14 @@ import {
   type Permission,
   type Role,
 } from "@/core/permissions";
+import {
+  isSuspendedAt,
+  suspensionOf,
+  type Suspension,
+} from "@/core/suspension";
 import { auth } from "./auth";
 import { db } from "./db";
-import { member, organization } from "./db/schema";
+import { member, organization, staff } from "./db/schema";
 
 export type { Role };
 
@@ -22,6 +27,8 @@ export type BusinessContext = {
   businessName: string;
   slug: string;
   role: Role;
+  /** Their staff profile's suspension, if any (it may be over or not begun). */
+  suspension: Suspension | null;
 };
 
 /**
@@ -49,9 +56,18 @@ export const getBusinessContext = cache(
         role: member.role,
         name: organization.name,
         slug: organization.slug,
+        suspendedFrom: staff.suspendedFrom,
+        suspendedUntil: staff.suspendedUntil,
       })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
+      .leftJoin(
+        staff,
+        and(
+          eq(staff.businessId, member.organizationId),
+          eq(staff.userId, member.userId),
+        ),
+      )
       .where(eq(member.userId, id))
       .orderBy(asc(member.createdAt));
     const membership =
@@ -65,15 +81,24 @@ export const getBusinessContext = cache(
       businessName: membership.name,
       slug: membership.slug,
       role: roleFromMember(membership.role),
+      suspension: suspensionOf(membership),
     };
   },
 );
 
-/** For pages: sends people without a session to sign in, and without a business to onboarding. */
+/** Suspended right now. The owner never is: no one can suspend them. */
+export const isPaused = (ctx: BusinessContext, now = new Date()) =>
+  ctx.role !== "owner" && isSuspendedAt(ctx.suspension, now);
+
+/**
+ * For pages and Server Actions: sends people without a session to sign in,
+ * without a business to onboarding, and anyone suspended to /paused.
+ */
 export async function requireBusiness(): Promise<BusinessContext> {
   const ctx = await getBusinessContext();
   if (!ctx) redirect("/sign-in");
   if (!("businessId" in ctx)) redirect("/onboarding");
+  if (isPaused(ctx)) redirect("/paused");
   return ctx;
 }
 

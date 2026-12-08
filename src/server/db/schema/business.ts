@@ -116,6 +116,14 @@ export const staff = pgTable(
     /** Calendar colour, a token name such as "ledger". */
     colour: text("colour").notNull().default("ledger"),
     active: boolean("active").notNull().default(true),
+    /**
+     * Suspended from this instant, until suspendedUntil (null: until the
+     * owner or a manager lifts it). They can't be booked or sign in then.
+     */
+    suspendedFrom: timestamp("suspended_from", { withTimezone: true }),
+    suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+    /** Private, for the owner and managers; never shown to customers. */
+    suspensionNote: text("suspension_note"),
     position: smallint("position").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

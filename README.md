@@ -83,6 +83,17 @@ Three roles, set in one place: [`src/core/permissions.ts`](src/core/permissions.
 
 Whether someone takes bookings is separate from their role, so an owner or a manager can be bookable too. A manager is Better Auth's `admin` member role, so no schema change; invites always join as staff and the owner promotes them. Roles are read on every request, so a change applies at once.
 
+### Suspending someone
+
+The owner can suspend a manager or staff member, and a manager can suspend staff. No one can suspend the owner or themselves. A suspension runs from a day to a last day, or until it's lifted, with a private note.
+
+- **Not bookable.** Availability treats the period like time off. If the suspension has no end and has already started, the person is also taken off the booking page.
+- **Can't sign in.** Every page and Server Action goes through `requireBusiness`, which sends them to `/paused` instead. Live updates refuse them too.
+- **Their bookings.** A review page lists each booking in the period and what will happen to it before anything changes. On confirm, each booking moves to a colleague who does the service and is free at exactly that time ([`src/features/team/cover.ts`](src/features/team/cover.ts)).
+  - The plan is worked out again at that moment, and the exclusion constraint still decides each move.
+  - A moved customer gets an "Updated" email with the new person and a calendar update.
+  - Anything that can't move is cancelled with the apology email, which offers the nearest free times and refunds any deposit.
+
 ### Customers change their own bookings
 
 The link in every email is the customer's own page for the booking. Before the business's free-cancellation window (24 hours by default, set in plain words in Settings) they can move it to another free time with the same person, or cancel it and get a paid deposit back in full. Inside the window they can still cancel, but the deposit is kept, and the page says so before they confirm. The rules live in one pure function ([`src/core/cancellation.ts`](src/core/cancellation.ts)) and are checked again on the server with the server's clock.

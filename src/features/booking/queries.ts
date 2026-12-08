@@ -17,6 +17,11 @@ import { fromRules } from "@/core/hours";
 import { addDays, wallClockToInstant, type PlainDate } from "@/core/time";
 import { isUuid } from "@/features/business/queries";
 import { changeTerms } from "@/core/cancellation";
+import {
+  isSuspendedAt,
+  suspensionOf,
+  suspensionPeriod,
+} from "@/core/suspension";
 import { db } from "@/server/db";
 import {
   availabilityRule,
@@ -59,7 +64,11 @@ export type BookingBusiness = NonNullable<
   Awaited<ReturnType<typeof getBookingBusiness>>
 >;
 
-/** A bookable service and the active staff who do it, in display order. */
+/**
+ * A bookable service and the active staff who do it, in display order.
+ * Someone suspended until further notice is left out; a suspension with an
+ * end date only blocks its period, so they can still be booked for after.
+ */
 export async function getBookableService(
   businessId: string,
   serviceId: string,
@@ -76,12 +85,24 @@ export async function getBookableService(
       ),
     );
   if (!row) return null;
-  const team = await db
-    .select({ id: staff.id, displayName: staff.displayName })
+  const rows = await db
+    .select({
+      id: staff.id,
+      displayName: staff.displayName,
+      suspendedFrom: staff.suspendedFrom,
+      suspendedUntil: staff.suspendedUntil,
+    })
     .from(staffService)
     .innerJoin(staff, eq(staff.id, staffService.staffId))
     .where(and(eq(staffService.serviceId, serviceId), eq(staff.active, true)))
     .orderBy(asc(staff.position), asc(staff.createdAt));
+  const now = new Date();
+  const team = rows
+    .map(({ suspendedFrom, suspendedUntil, ...s }) => ({
+      ...s,
+      suspension: suspensionOf({ suspendedFrom, suspendedUntil }),
+    }))
+    .filter((s) => !(isSuspendedAt(s.suspension, now) && !s.suspension?.until));
   return { ...row, team };
 }
 
@@ -181,7 +202,10 @@ export async function getAvailability({
     staff: team.map((s) => ({
       staffId: s.id,
       hours: fromRules(rules.filter((r) => r.staffId === s.id)),
-      timeOff: off.filter((t) => t.staffId === s.id).map((t) => t.period),
+      timeOff: [
+        ...off.filter((t) => t.staffId === s.id).map((t) => t.period),
+        ...(s.suspension ? [suspensionPeriod(s.suspension)] : []),
+      ],
       busy: busy.filter((b) => b.staffId === s.id).map((b) => b.blocked),
     })),
   });

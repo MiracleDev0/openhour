@@ -221,3 +221,74 @@ test("the owner makes someone a manager, who runs the team but not the business"
   await expect(nav.getByRole("link")).toHaveCount(3);
   await context.close();
 });
+
+test("suspending someone moves their bookings to a free colleague", async ({
+  page,
+}) => {
+  test.slow();
+  const { slug } = await onboardedOwner(page);
+  // New staff do every service, on the same default hours as Ada.
+  await page.goto("/dashboard/staff/new");
+  await field(page, "Name").fill("Tunde");
+  await button(page, "Add staff member").click();
+  await expect(heading(page, "Tunde")).toBeVisible();
+  const tundePage = page.url();
+
+  // A walk-in booked with Tunde, at the last time offered.
+  await page.goto("/dashboard/new");
+  await page.getByRole("link", { name: /^Silk press/ }).click();
+  await page.getByRole("link", { name: "Tunde" }).click();
+  const times = page.getByRole("radio", { name: /^\d{2}:\d{2}$/ });
+  await expect(times.first()).toBeVisible();
+  const label = (await times.last().locator("..").textContent())!.trim();
+  await page.locator("label").filter({ hasText: label }).last().click();
+  await field(page, "Their name").fill("Bisi Ojo");
+  await field(page, "Phone").fill("0803 555 0101");
+  await button(page, "Add booking").click();
+  await expect(page.getByRole("dialog", { name: "Bisi Ojo" })).toBeVisible();
+
+  // Suspend him from today until lifted, after checking what happens.
+  await page.goto(tundePage);
+  const section = page.getByRole("region", { name: "Suspend" });
+  await section.getByRole("button", { name: "Review suspension" }).click();
+  await expect(heading(page, "Suspend Tunde")).toBeVisible();
+  const plan = page.getByRole("region", { name: "Their bookings" });
+  await expect(plan.getByRole("listitem")).toHaveCount(1);
+  await expect(plan.getByRole("listitem")).toContainText("Bisi Ojo");
+  await expect(plan.getByRole("listitem")).toContainText("Moves to Ada Okafor");
+  await expectAccessible(page);
+  await field(page, "Private note (optional)").fill("Talk on Monday");
+  await button(page, "Suspend Tunde").click();
+
+  await expect(
+    page.getByText("Suspended. 1 booking moved to a colleague."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Tunde is suspended until you lift it."),
+  ).toBeVisible();
+  await expect(page.getByText("Talk on Monday")).toBeVisible();
+  await expectAccessible(page);
+
+  await page.goto("/dashboard/staff");
+  await expect(page.getByRole("link", { name: /Tunde/ })).toContainText(
+    "Suspended",
+  );
+
+  // Customers can't choose him while he's suspended.
+  await page.goto(`/${slug}`);
+  await page
+    .getByRole("link", { name: /Silk press/ })
+    .first()
+    .click();
+  await expect(page.getByRole("radio", { name: "Tunde" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Tunde" })).toHaveCount(0);
+
+  // Lifting it puts him back.
+  await page.goto(tundePage);
+  await page.getByRole("button", { name: "Lift suspension" }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Suspend" })
+      .getByRole("button", { name: "Review suspension" }),
+  ).toBeVisible();
+});
