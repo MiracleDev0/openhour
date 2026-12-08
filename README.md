@@ -71,7 +71,17 @@ The dashboard's Today view is a paper-diary day: a column per staff member, a li
 
 - Opening a booking shows its details and full history (booked, paid, emails, cancelled, refunded), in a panel that the URL opens, so Back closes it.
 - Marking a booking completed or a no-show updates at once and rolls back with a reason if the server refuses (for example, before the appointment has started). Staff can mark only their own bookings.
-- Cancelling asks for a reason and says before anything changes whether the deposit will be refunded. An owner's cancellation refunds a paid deposit in full: it's tried straight away, and an Inngest job retries if Paystack was down.
+- Cancelling asks for a reason and says before anything changes whether the deposit will be refunded. A cancellation by the business (owner or manager) refunds a paid deposit in full: it's tried straight away, and an Inngest job retries if Paystack was down.
+
+### Owner, manager and staff
+
+Three roles, set in one place: [`src/core/permissions.ts`](src/core/permissions.ts). Every page and Server Action asks it (`requirePermission`, `requirePermissionPage`) instead of checking roles itself, and a table-driven test pins the rules.
+
+- **Owner:** everything.
+- **Manager:** runs the day for everyone: all bookings and customers, adding, cancelling and marking any booking, the team's hours and time off, adding and inviting staff. Never services and prices, business settings, the booking link, deposits, or who is a manager, and never the owner's or another manager's profile.
+- **Staff:** their own day.
+
+Whether someone takes bookings is separate from their role, so an owner or a manager can be bookable too. A manager is Better Auth's `admin` member role, so no schema change; invites always join as staff and the owner promotes them. Roles are read on every request, so a change applies at once.
 
 ### Customers change their own bookings
 

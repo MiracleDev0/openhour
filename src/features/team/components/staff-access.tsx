@@ -2,7 +2,13 @@ import { baseURL } from "@/server/auth";
 import { emailsEnabled } from "@/server/jobs/client";
 import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
-import { cancelInvite, createInvite, removeAccess } from "../actions";
+import type { Role } from "@/core/permissions";
+import {
+  cancelInvite,
+  createInvite,
+  removeAccess,
+  setTeamRole,
+} from "../actions";
 import { getStaffAccess } from "../queries";
 import { InviteForm, RemoveAccessButton } from "./invite-form";
 
@@ -11,28 +17,63 @@ export async function StaffAccess({
   person,
   me,
   zone,
+  canSetRoles,
 }: {
-  person: { id: string; displayName: string; userId: string | null };
+  person: {
+    id: string;
+    displayName: string;
+    userId: string | null;
+    role: Role | null;
+  };
   me: string;
   zone: string;
+  /** The owner: can make someone a manager, or take their sign-in away. */
+  canSetRoles: boolean;
 }) {
   const { account, invite } = await getStaffAccess(person.id, person.userId);
   const name = person.displayName;
 
   if (account) {
+    const self = person.userId === me;
+    const sees =
+      person.role === "owner"
+        ? " (owner)."
+        : person.role === "manager"
+          ? " (manager): everyone's day, the team and customers."
+          : " and sees their own day.";
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-rule bg-surface px-4 py-3">
+      <div className="space-y-3 rounded-md border border-rule bg-surface px-4 py-3">
         <p className="min-w-0 text-sm break-words">
-          {person.userId === me ? "You sign" : `${name} signs`} in as{" "}
+          {self ? "You sign" : `${name} signs`} in as{" "}
           <span className="font-medium">{account.email}</span>
-          {person.userId === me ? " (owner)." : " and sees their own day."}
+          {sees}
         </p>
-        {person.userId !== me ? (
-          <RemoveAccessButton
-            action={removeAccess}
-            staffId={person.id}
-            name={name}
-          />
+        {canSetRoles && !self && person.role !== "owner" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <form action={setTeamRole}>
+              <input type="hidden" name="staffId" value={person.id} />
+              <input
+                type="hidden"
+                name="role"
+                value={person.role === "manager" ? "staff" : "manager"}
+              />
+              <Button type="submit" variant="secondary" size="sm">
+                {person.role === "manager" ? "Make staff" : "Make manager"}
+              </Button>
+            </form>
+            <RemoveAccessButton
+              action={removeAccess}
+              staffId={person.id}
+              name={name}
+            />
+          </div>
+        ) : null}
+        {canSetRoles && !self && person.role !== "manager" ? (
+          <p className="text-xs text-ink-2">
+            A manager runs the day for everyone: all bookings and customers, the
+            team&apos;s hours and time off. They can&apos;t change services,
+            prices or settings, or anything about you.
+          </p>
         ) : null}
       </div>
     );
@@ -94,6 +135,9 @@ export async function StaffAccess({
         {name} can be booked but can&apos;t sign in. Invite them to see their
         own schedule. They won&apos;t be able to change prices, hours or
         settings.
+        {canSetRoles
+          ? " Once they've joined, you can make them a manager."
+          : ""}
       </p>
       <InviteForm action={createInvite.bind(null, person.id)} name={name} />
     </div>

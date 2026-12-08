@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Metadata } from "next";
+import { can } from "@/core/permissions";
 import Link from "next/link";
 import { Suspense } from "react";
 import { formatNaira } from "@/core/money";
@@ -75,7 +76,7 @@ async function NewBooking({ searchParams }: Props) {
   const [summary, biz, me] = await Promise.all([
     getBusinessSummary(ctx.businessId),
     getBookingBusiness(ctx.slug),
-    ctx.role === "staff"
+    !can(ctx.role, "bookings.all")
       ? getStaffForUser(ctx.businessId, ctx.user.id)
       : Promise.resolve(null),
   ]);
@@ -88,7 +89,7 @@ async function NewBooking({ searchParams }: Props) {
   // Staff add bookings for themselves; the owner chooses who.
   const team = !svc
     ? []
-    : ctx.role === "staff"
+    : !can(ctx.role, "bookings.all")
       ? svc.team.filter((s) => s.id === me?.id)
       : svc.team;
   const staffParam = one(query.staff);
@@ -144,7 +145,7 @@ async function NewBooking({ searchParams }: Props) {
         <Step n={2} title="With">
           {team.length === 0 ? (
             <p className="text-ink-2">
-              {ctx.role === "staff"
+              {!can(ctx.role, "bookings.all")
                 ? "You don't do this service. Ask the owner to add it to your services."
                 : "No one does this service yet. Choose who does it in Staff and hours."}
             </p>

@@ -8,9 +8,10 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isUuid } from "@/features/business/queries";
+import { canManagePerson } from "@/core/permissions";
+import { getTeamMember, isUuid } from "@/features/business/queries";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
-import { getBusinessContext, requireOwner } from "@/server/authz";
+import { getBusinessContext, requirePermission } from "@/server/authz";
 import { emit } from "@/server/jobs/client";
 import { db } from "@/server/db";
 import {
@@ -48,7 +49,7 @@ export async function createInvite(
   _: FormState<{ email: string }>,
   form: FormData,
 ): Promise<FormState<{ email: string }>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.invite");
   const values = { email: formText(form, "email") };
   const parsed = inviteSchema.safeParse(values);
   if (!parsed.success)
@@ -56,7 +57,12 @@ export async function createInvite(
   const { email } = parsed.data;
 
   const profile = await ownStaff(ctx.businessId, staffId);
-  if (!profile)
+  const target = await getTeamMember(ctx.businessId, staffId);
+  if (
+    !profile ||
+    !target ||
+    !canManagePerson({ role: ctx.role, userId: ctx.user.id }, target)
+  )
     return { values, formError: "That person is no longer on your team." };
   if (profile.userId) return { values, formError: "They can already sign in." };
 
@@ -120,7 +126,7 @@ export async function createInvite(
 
 /** Form action: stop a pending invite link from working. */
 export async function cancelInvite(form: FormData): Promise<void> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.invite");
   await db
     .update(invitation)
     .set({ status: "canceled" })
@@ -136,7 +142,7 @@ export async function cancelInvite(form: FormData): Promise<void> {
 
 /** Form action: the person can no longer sign in to this business. Their staff profile stays. */
 export async function removeAccess(form: FormData): Promise<void> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.roles");
   const profile = await ownStaff(ctx.businessId, formText(form, "staffId"));
   if (!profile?.userId || profile.userId === ctx.user.id) return;
   const userId = profile.userId;
@@ -151,10 +157,33 @@ export async function removeAccess(form: FormData): Promise<void> {
         eq(member.organizationId, ctx.businessId),
         eq(member.userId, userId),
         // Owners are never removed this way.
-        eq(member.role, "member"),
+        inArray(member.role, ["member", "admin"]),
       ),
     );
   });
+  refresh();
+}
+
+/**
+ * Form action: make someone who signs in a manager, or staff again. Owner
+ * only; the owner's own role never changes this way.
+ */
+export async function setTeamRole(form: FormData): Promise<void> {
+  const ctx = await requirePermission("team.roles");
+  const role = formText(form, "role");
+  if (role !== "manager" && role !== "staff") return;
+  const profile = await ownStaff(ctx.businessId, formText(form, "staffId"));
+  if (!profile?.userId || profile.userId === ctx.user.id) return;
+  await db
+    .update(member)
+    .set({ role: role === "manager" ? "admin" : "member" })
+    .where(
+      and(
+        eq(member.organizationId, ctx.businessId),
+        eq(member.userId, profile.userId),
+        inArray(member.role, ["member", "admin"]),
+      ),
+    );
   refresh();
 }
 

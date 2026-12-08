@@ -22,6 +22,8 @@ function who(e: HistoryEntry): string {
       return "the customer";
     case "owner":
       return "the owner";
+    case "manager":
+      return "a manager";
     case "staff":
       return "staff";
     default:

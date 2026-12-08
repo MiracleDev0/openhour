@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { can } from "@/core/permissions";
 import {
   getBusinessSummary,
   getStaffForUser,
@@ -44,12 +45,15 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
   const query = await searchParams;
   const [summary, me] = await Promise.all([
     getBusinessSummary(ctx.businessId),
-    ctx.role === "staff" ? getStaffForUser(ctx.businessId, ctx.user.id) : null,
+    !can(ctx.role, "bookings.all")
+      ? getStaffForUser(ctx.businessId, ctx.user.id)
+      : null,
   ]);
   const zone = summary.timezone;
-  const isOwner = ctx.role === "owner";
+  // Owners and managers see everyone's bookings; staff, their own.
+  const seesAll = can(ctx.role, "bookings.all");
   // Staff see only their own bookings.
-  const mine = isOwner ? undefined : (me?.id ?? "none");
+  const mine = seesAll ? undefined : (me?.id ?? "none");
 
   const view = (BOOKING_VIEWS as readonly string[]).includes(
     one(query.view) ?? "",
@@ -57,7 +61,7 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
     ? (one(query.view) as BookingView)
     : "upcoming";
   const staffFilter =
-    isOwner && summary.staff.some((s) => s.id === one(query.staff))
+    seesAll && summary.staff.some((s) => s.id === one(query.staff))
       ? one(query.staff)
       : undefined;
   const q = (one(query.q) ?? "").trim().slice(0, 100);
@@ -89,7 +93,7 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
       <PageHeader
         title="Bookings"
         description={
-          isOwner
+          seesAll
             ? "Everything booked with you, with who cancelled and why."
             : "Your bookings."
         }
@@ -115,7 +119,7 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
             current: v === view,
           }))}
         />
-        {isOwner && summary.staff.length > 1 ? (
+        {seesAll && summary.staff.length > 1 ? (
           <FilterLinks
             label="With whom"
             options={[
@@ -137,7 +141,7 @@ async function Bookings({ searchParams }: Pick<Props, "searchParams">) {
             rows={rows}
             zone={zone}
             cancelledView={view === "cancelled"}
-            showStaff={isOwner && summary.staff.length > 1}
+            showStaff={seesAll && summary.staff.length > 1}
             hrefFor={(id) => here({ booking: id })}
           />
           <Pager

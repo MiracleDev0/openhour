@@ -7,12 +7,12 @@ import {
   PageHeader,
   PageSkeleton,
 } from "@/features/dashboard/components/page-header";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 
 export const metadata: Metadata = { title: "Add a staff member" };
 
 async function NewStaff() {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("team.manage");
   const services = await listServices(ctx.businessId);
   return (
     <StaffForm

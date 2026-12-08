@@ -121,8 +121,8 @@ async function businessCancellation(
     )
     .orderBy(desc(bookingEvent.at))
     .limit(1);
-  if (cancelled?.actorType !== "owner" && cancelled?.actorType !== "staff")
-    return null;
+  const byBusiness = ["owner", "manager", "staff"];
+  if (!cancelled || !byBusiness.includes(cancelled.actorType)) return null;
   const reason =
     (cancelled.data as { reason?: string } | null)?.reason?.trim() || null;
 

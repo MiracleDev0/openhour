@@ -1,5 +1,6 @@
 import type { BusinessContext } from "@/server/authz";
 import { getBookingDetail } from "../queries";
+import { can } from "@/core/permissions";
 import { BookingDetailView } from "./booking-detail";
 import { BookingSheet } from "./booking-sheet";
 
@@ -33,7 +34,7 @@ export async function BookingPanel({
       <BookingDetailView
         b={detail}
         zone={zone}
-        isOwner={ctx.role === "owner"}
+        seesAll={can(ctx.role, "bookings.all")}
       />
     </BookingSheet>
   );

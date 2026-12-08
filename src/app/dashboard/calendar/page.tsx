@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { can } from "@/core/permissions";
 import { Suspense } from "react";
 import { diaryRange, minutesOnDay } from "@/core/diary";
 import { WEEKDAYS } from "@/core/hours";
@@ -40,18 +41,19 @@ async function Week({ searchParams }: Pick<Props, "searchParams">) {
   const query = await searchParams;
   const [summary, me] = await Promise.all([
     getBusinessSummary(ctx.businessId),
-    ctx.role === "staff" ? getStaffForUser(ctx.businessId, ctx.user.id) : null,
+    !can(ctx.role, "bookings.all")
+      ? getStaffForUser(ctx.businessId, ctx.user.id)
+      : null,
   ]);
   const zone = summary.timezone;
   const today = todayIn(zone);
 
   // Staff see their own week; the owner picks whose.
-  const team =
-    ctx.role === "staff"
-      ? me
-        ? [{ id: me.id, displayName: me.displayName }]
-        : []
-      : summary.staff;
+  const team = !can(ctx.role, "bookings.all")
+    ? me
+      ? [{ id: me.id, displayName: me.displayName }]
+      : []
+    : summary.staff;
   const person = team.find((s) => s.id === one(query.staff)) ?? team[0] ?? null;
 
   const asked = plainDateParam(one(query.week)) ?? today;
@@ -196,7 +198,9 @@ async function Week({ searchParams }: Pick<Props, "searchParams">) {
       <BookingPanel
         ctx={ctx}
         bookingId={one(query.booking)}
-        staffId={ctx.role === "staff" ? (me?.id ?? "none") : undefined}
+        staffId={
+          !can(ctx.role, "bookings.all") ? (me?.id ?? "none") : undefined
+        }
         zone={zone}
         closeHref={here()}
       />

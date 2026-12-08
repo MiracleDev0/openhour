@@ -8,12 +8,12 @@ import {
   PageHeader,
   PageSkeleton,
 } from "@/features/dashboard/components/page-header";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 
 export const metadata: Metadata = { title: "Edit service" };
 
 async function EditService({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("services.edit");
   const { id } = await params;
   const [found, team] = await Promise.all([
     getService(ctx.businessId, id),

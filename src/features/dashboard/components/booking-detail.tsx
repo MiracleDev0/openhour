@@ -31,14 +31,14 @@ function paymentLine(b: BookingDetail): string {
 export function BookingDetailView({
   b,
   zone,
-  isOwner,
+  seesAll,
 }: {
   b: BookingDetail;
   zone: string;
-  isOwner: boolean;
+  seesAll: boolean;
 }) {
   const cancellable =
-    isOwner && (b.status === "held" || b.status === "confirmed");
+    seesAll && (b.status === "held" || b.status === "confirmed");
   return (
     <div className="space-y-6">
       <OutcomeControls
@@ -82,7 +82,7 @@ export function BookingDetailView({
         {b.notes ? <Row term="Notes">{b.notes}</Row> : null}
       </dl>
 
-      {isOwner ? (
+      {seesAll ? (
         <Link
           href={`/dashboard/customers/${b.customerId}`}
           className="inline-block text-sm underline decoration-rule underline-offset-4 hover:decoration-ink"

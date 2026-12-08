@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { can } from "@/core/permissions";
 import { Suspense } from "react";
 import { diaryRange, minutesOnDay } from "@/core/diary";
 import { summarizeHours, type Weekday } from "@/core/hours";
@@ -70,7 +71,9 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
   const [summary, pendingStep, me] = await Promise.all([
     getBusinessSummary(ctx.businessId),
     ctx.role === "owner" ? nextOnboardingStep(ctx.businessId) : null,
-    ctx.role === "staff" ? getStaffForUser(ctx.businessId, ctx.user.id) : null,
+    !can(ctx.role, "bookings.all")
+      ? getStaffForUser(ctx.businessId, ctx.user.id)
+      : null,
   ]);
   const zone = summary.timezone;
   const today = todayIn(zone);
@@ -79,7 +82,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
   const from = wallClockToInstant(day, 0, zone);
   const until = wallClockToInstant(day, 1440, zone);
   // Staff see only their own column; a staff login that isn't bookable sees none.
-  const mine = ctx.role === "staff" ? (me?.id ?? "none") : undefined;
+  const mine = !can(ctx.role, "bookings.all") ? (me?.id ?? "none") : undefined;
 
   const [bookings, later, hours, detail] = await Promise.all([
     mine === "none"
@@ -219,7 +222,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
           </h2>
           <p className="mt-2 text-sm text-ink-2">
             Share your booking link, above, to get more.
-            {ctx.role === "owner" ? (
+            {can(ctx.role, "business.settings") ? (
               <>
                 {" "}
                 There&apos;s a QR code to print in{" "}
@@ -323,7 +326,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
           <BookingDetailView
             b={detail}
             zone={zone}
-            isOwner={ctx.role === "owner"}
+            seesAll={can(ctx.role, "bookings.all")}
           />
         </BookingSheet>
       ) : null}

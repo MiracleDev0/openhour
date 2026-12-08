@@ -13,8 +13,11 @@ test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
 test("the owner adds a phone booking, without an email", async ({ page }) => {
   await onboardedOwner(page);
   await page.goto("/dashboard");
-  await page.keyboard.press("n");
-  await expect(heading(page, "New booking")).toBeVisible();
+  // Shortcuts listen once the page's script has loaded; press until it has.
+  await expect(async () => {
+    await page.keyboard.press("n");
+    await expect(heading(page, "New booking")).toBeVisible({ timeout: 2000 });
+  }).toPass();
 
   await page.getByRole("link", { name: /^Silk press/ }).click();
   // Ada is the only one who does it, so she's chosen; so is the first free day.

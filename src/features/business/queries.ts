@@ -2,10 +2,12 @@ import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { fromRules, unionHours, type WeeklyHours } from "@/core/hours";
+import { roleFromMember, type Role } from "@/core/permissions";
 import { db } from "@/server/db";
 import {
   availabilityRule,
   business,
+  member,
   organization,
   previousSlug,
   service,
@@ -198,7 +200,7 @@ export async function listStaff(businessId: string) {
     .where(eq(staff.businessId, businessId))
     .orderBy(desc(staff.active), asc(staff.position), asc(staff.createdAt));
   const ids = rows.map((r) => r.id);
-  const [hours, links, upcoming] = await Promise.all([
+  const [hours, links, upcoming, members] = await Promise.all([
     hoursByStaff(ids),
     ids.length
       ? db.select().from(staffService).where(inArray(staffService.staffId, ids))
@@ -214,9 +216,18 @@ export async function listStaff(businessId: string) {
             ),
           )
       : Promise.resolve([]),
+    db
+      .select({ userId: member.userId, role: member.role })
+      .from(member)
+      .where(eq(member.organizationId, businessId)),
   ]);
+  const roleOf = new Map(
+    members.map((m) => [m.userId, roleFromMember(m.role)]),
+  );
   return rows.map((r) => ({
     ...r,
+    /** The role they sign in with, or null if they don't. */
+    role: (r.userId ? roleOf.get(r.userId) : undefined) ?? null,
     hours: hours.get(r.id)!,
     serviceIds: links.filter((l) => l.staffId === r.id).map((l) => l.serviceId),
     upcomingTimeOff: upcoming.filter((t) => t.staffId === r.id).length,
@@ -289,4 +300,32 @@ export async function getPreviousSlugs(businessId: string) {
     .where(eq(previousSlug.businessId, businessId))
     .orderBy(desc(previousSlug.changedAt));
   return rows.map((r) => r.slug);
+}
+
+/**
+ * A person on the team and the role they sign in with (null if they don't),
+ * for deciding who may change them. Null if they aren't in this business.
+ */
+export async function getTeamMember(
+  businessId: string,
+  staffId: string,
+): Promise<{ id: string; userId: string | null; role: Role | null } | null> {
+  if (!isUuid(staffId)) return null;
+  const [row] = await db
+    .select({ id: staff.id, userId: staff.userId, memberRole: member.role })
+    .from(staff)
+    .leftJoin(
+      member,
+      and(
+        eq(member.userId, staff.userId),
+        eq(member.organizationId, staff.businessId),
+      ),
+    )
+    .where(and(eq(staff.id, staffId), eq(staff.businessId, businessId)));
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    role: row.memberRole ? roleFromMember(row.memberRole) : null,
+  };
 }

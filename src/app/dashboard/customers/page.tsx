@@ -11,7 +11,7 @@ import {
 } from "@/features/dashboard/components/page-header";
 import { listCustomers } from "@/features/dashboard/queries";
 import { hrefWith, one } from "@/features/dashboard/urls";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 import { TBody, TD, TH, THead, TR, Table } from "@/ui/table";
 
 export const metadata: Metadata = { title: "Customers" };
@@ -20,7 +20,7 @@ type Props = PageProps<"/dashboard/customers">;
 const PAGE = 50;
 
 async function Customers({ searchParams }: Pick<Props, "searchParams">) {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("customers.view");
   const query = await searchParams;
   const summary = await getBusinessSummary(ctx.businessId);
   const q = (one(query.q) ?? "").trim().slice(0, 100);

@@ -10,14 +10,14 @@ import {
 } from "@/features/dashboard/components/page-header";
 import { getCustomer, listBookings } from "@/features/dashboard/queries";
 import { hrefWith, one } from "@/features/dashboard/urls";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 
 export const metadata: Metadata = { title: "Customer" };
 
 type Props = PageProps<"/dashboard/customers/[id]">;
 
 async function Customer({ params, searchParams }: Props) {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("customers.view");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const [person, summary] = await Promise.all([
     getCustomer(ctx.businessId, id),

@@ -6,6 +6,7 @@ import {
   type NavItem,
 } from "@/features/dashboard/components/nav";
 import { Shortcuts } from "@/features/dashboard/components/shortcuts";
+import { can, ROLE_LABEL, type Role } from "@/core/permissions";
 import { requireBusiness } from "@/server/authz";
 
 const DAY_TO_DAY: NavItem[] = [
@@ -13,13 +14,24 @@ const DAY_TO_DAY: NavItem[] = [
   { href: "/dashboard/calendar", label: "Calendar", shortcut: "C" },
   { href: "/dashboard/bookings", label: "Bookings", shortcut: "B" },
 ];
-const OWNER_NAV: NavItem[] = [
-  ...DAY_TO_DAY,
-  { href: "/dashboard/customers", label: "Customers" },
-  { href: "/dashboard/services", label: "Services" },
-  { href: "/dashboard/staff", label: "Staff and hours" },
-  { href: "/dashboard/settings", label: "Settings" },
-];
+/** The menu for a role: only the screens the rules let them use. */
+function navFor(role: Role): NavItem[] {
+  return [
+    ...DAY_TO_DAY,
+    ...(can(role, "customers.view")
+      ? [{ href: "/dashboard/customers", label: "Customers" }]
+      : []),
+    ...(can(role, "services.edit")
+      ? [{ href: "/dashboard/services", label: "Services" }]
+      : []),
+    ...(can(role, "team.manage")
+      ? [{ href: "/dashboard/staff", label: "Staff and hours" }]
+      : []),
+    ...(can(role, "business.settings")
+      ? [{ href: "/dashboard/settings", label: "Settings" }]
+      : []),
+  ];
+}
 
 function NavSkeleton() {
   return (
@@ -31,10 +43,10 @@ function NavSkeleton() {
   );
 }
 
-/** Staff only see their day; setup screens are the owner's. */
+/** Staff see their day; managers also the team; the owner, everything. */
 async function Nav() {
   const ctx = await requireBusiness();
-  return <DashboardNav items={ctx.role === "owner" ? OWNER_NAV : DAY_TO_DAY} />;
+  return <DashboardNav items={navFor(ctx.role)} />;
 }
 
 async function BusinessName() {
@@ -50,7 +62,7 @@ async function Account() {
   const ctx = await requireBusiness();
   return (
     <span className="block truncate text-xs text-paper/75">
-      {ctx.user.name} · {ctx.role === "owner" ? "Owner" : "Staff"}
+      {ctx.user.name} · {ROLE_LABEL[ctx.role]}
     </span>
   );
 }
