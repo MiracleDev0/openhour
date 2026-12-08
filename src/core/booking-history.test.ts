@@ -89,6 +89,21 @@ describe("describeEvent", () => {
     ).toBe("New-time email sent");
   });
 
+  it("says who a booking was handed between", () => {
+    expect(
+      describeEvent(
+        entry({
+          type: "reassigned",
+          actorType: "owner",
+          data: { from: "Tunde Bakare", to: "Ada Okafor" },
+        }),
+      ),
+    ).toBe("Moved from Tunde Bakare to Ada Okafor by the owner");
+    expect(
+      describeEvent(entry({ type: "reassign_email", data: { sent: true } })),
+    ).toBe("New-person email sent");
+  });
+
   it("falls back to readable words for anything new", () => {
     expect(describeEvent(entry({ type: "moved_by_owner" }))).toBe(
       "Moved by owner",

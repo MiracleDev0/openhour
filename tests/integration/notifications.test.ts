@@ -60,13 +60,15 @@ function inbox() {
 }
 
 function engines(mailer: Mailer) {
-  const [emails, rescheduled, cancellation, invite] = notificationFunctions({
-    db: db!,
-    mailer,
-  });
+  const [emails, rescheduled, reassigned, cancellation, invite] =
+    notificationFunctions({
+      db: db!,
+      mailer,
+    });
   return {
     emails: new InngestTestEngine({ function: emails }),
     rescheduled: new InngestTestEngine({ function: rescheduled }),
+    reassigned: new InngestTestEngine({ function: reassigned }),
     cancellation: new InngestTestEngine({ function: cancellation }),
     invite: new InngestTestEngine({ function: invite }),
   };

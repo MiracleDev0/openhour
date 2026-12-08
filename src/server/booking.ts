@@ -11,7 +11,14 @@ import { transition, type BookingStatus } from "@/core/booking-state";
 import type { Database } from "./db";
 import { emit } from "./jobs/client";
 import { announceBooking } from "./realtime";
-import { booking, bookingEvent, customer, payment, service } from "./db/schema";
+import {
+  booking,
+  bookingEvent,
+  customer,
+  payment,
+  service,
+  staff,
+} from "./db/schema";
 
 const MINUTE = 60_000;
 
@@ -504,6 +511,87 @@ export async function rescheduleBooking(
       await announceBooking(db, input.bookingId, "updated", was);
     }
     return result;
+  } catch (error) {
+    if (pgCode(error).code === "23P01") return { ok: false, reason: "taken" };
+    throw error;
+  }
+}
+
+export type ReassignResult =
+  { ok: true } | { ok: false; reason: "taken" | "not_allowed" };
+
+/**
+ * Hands a booking to another staff member at the same time, as when the
+ * person it was with is suspended. The exclusion constraint decides whether
+ * the colleague is free, exactly as for a new booking. A confirmed booking's
+ * customer is emailed about the change; a hold that's still being paid for
+ * just carries on, and its confirmation names the new person.
+ */
+export async function reassignBooking(
+  db: Database,
+  input: {
+    bookingId: string;
+    businessId: string;
+    toStaffId: string;
+    actor: { type: "owner" | "manager" | "staff"; id: string };
+  },
+): Promise<ReassignResult> {
+  try {
+    const result = await db.transaction(
+      async (tx): Promise<ReassignResult & { notify?: string }> => {
+        const [b] = await tx
+          .select({
+            status: booking.status,
+            staffId: booking.staffId,
+            fromName: staff.displayName,
+          })
+          .from(booking)
+          .innerJoin(staff, eq(staff.id, booking.staffId))
+          .where(
+            and(
+              eq(booking.id, input.bookingId),
+              eq(booking.businessId, input.businessId),
+            ),
+          )
+          .for("update", { of: booking });
+        if (!b || (b.status !== "confirmed" && b.status !== "held"))
+          return { ok: false, reason: "not_allowed" };
+        if (b.staffId === input.toStaffId) return { ok: true };
+        const [to] = await tx
+          .select({ name: staff.displayName })
+          .from(staff)
+          .where(
+            and(
+              eq(staff.id, input.toStaffId),
+              eq(staff.businessId, input.businessId),
+            ),
+          );
+        if (!to) return { ok: false, reason: "not_allowed" };
+        await tx
+          .update(booking)
+          .set({ staffId: input.toStaffId })
+          .where(eq(booking.id, input.bookingId));
+        await tx.insert(bookingEvent).values({
+          bookingId: input.bookingId,
+          type: "reassigned",
+          actorType: input.actor.type,
+          actorId: input.actor.id,
+          data: { from: b.fromName, to: to.name },
+        });
+        return {
+          ok: true,
+          notify: b.status === "confirmed" ? b.fromName : undefined,
+        };
+      },
+    );
+    if (!result.ok) return result;
+    if (result.notify)
+      await emit({
+        name: "booking/reassigned",
+        data: { bookingId: input.bookingId, fromStaffName: result.notify },
+      });
+    await announceBooking(db, input.bookingId, "updated");
+    return { ok: true };
   } catch (error) {
     if (pgCode(error).code === "23P01") return { ok: false, reason: "taken" };
     throw error;

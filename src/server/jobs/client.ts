@@ -26,6 +26,11 @@ export type BookingRescheduled = {
   /** startsAt: the new time, so a later move can call this run off. */
   data: { bookingId: string; startsAt: string };
 };
+export type BookingReassigned = {
+  name: "booking/reassigned";
+  /** fromStaffName: who the booking was with, for the email. */
+  data: { bookingId: string; fromStaffName: string };
+};
 export type StaffInvited = {
   name: "team/invited";
   /** The invite link itself never leaves our database. */
@@ -36,6 +41,7 @@ export type AppEvent =
   | BookingConfirmed
   | BookingCancelled
   | BookingRescheduled
+  | BookingReassigned
   | StaffInvited;
 
 /**

@@ -62,3 +62,16 @@ export function canManagePerson(
   if (target.userId && target.userId === actor.userId) return true;
   return target.role === null || target.role === "staff";
 }
+
+/**
+ * Whether `actor` can suspend a team member: anyone they can manage, except
+ * themselves and the owner, whom no one can suspend.
+ */
+export function canSuspend(
+  actor: { role: Role; userId: string },
+  target: { role: Role | null; userId: string | null },
+): boolean {
+  if (target.role === "owner") return false;
+  if (target.userId && target.userId === actor.userId) return false;
+  return canManagePerson(actor, target);
+}

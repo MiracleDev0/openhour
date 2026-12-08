@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { can, canManagePerson, roleFromMember, type Role } from "./permissions";
+import {
+  can,
+  canManagePerson,
+  canSuspend,
+  roleFromMember,
+  type Role,
+} from "./permissions";
 
 describe("can", () => {
   const table: [Role, Parameters<typeof can>[1], boolean][] = [
@@ -59,5 +65,27 @@ describe("roleFromMember", () => {
     expect(roleFromMember("owner")).toBe("owner");
     expect(roleFromMember("admin")).toBe("manager");
     expect(roleFromMember("member")).toBe("staff");
+  });
+});
+
+describe("canSuspend", () => {
+  const owner = { role: "owner" as const, userId: "o" };
+  const manager = { role: "manager" as const, userId: "m" };
+
+  it("lets the owner suspend managers, staff and people without a sign-in", () => {
+    expect(canSuspend(owner, { role: "manager", userId: "m" })).toBe(true);
+    expect(canSuspend(owner, { role: "staff", userId: "s" })).toBe(true);
+    expect(canSuspend(owner, { role: null, userId: null })).toBe(true);
+  });
+
+  it("lets a manager suspend staff but not another manager", () => {
+    expect(canSuspend(manager, { role: "staff", userId: "s" })).toBe(true);
+    expect(canSuspend(manager, { role: "manager", userId: "m2" })).toBe(false);
+  });
+
+  it("never the owner, and never yourself", () => {
+    expect(canSuspend(owner, { role: "owner", userId: "o" })).toBe(false);
+    expect(canSuspend(manager, { role: "owner", userId: "o" })).toBe(false);
+    expect(canSuspend(manager, { role: "manager", userId: "m" })).toBe(false);
   });
 });

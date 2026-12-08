@@ -3,6 +3,7 @@ import Link from "next/link";
 import { canManagePerson, ROLE_LABEL } from "@/core/permissions";
 import { Suspense } from "react";
 import { summarizeHours } from "@/core/hours";
+import { hasEnded, isSuspendedAt, suspensionOf } from "@/core/suspension";
 import { listServices, listStaff } from "@/features/business/queries";
 import {
   PageHeader,
@@ -22,6 +23,7 @@ async function Staff() {
     pendingInviteStaffIds(ctx.businessId),
   ]);
   const serviceNames = new Map(services.map((s) => [s.id, s.name]));
+  const now = new Date();
 
   return (
     <div className="max-w-3xl">
@@ -44,6 +46,10 @@ async function Staff() {
             { role: ctx.role, userId: ctx.user.id },
             s,
           );
+          const suspension = suspensionOf(s);
+          const suspended = isSuspendedAt(suspension, now);
+          const suspensionAhead =
+            !!suspension && !suspended && !hasEnded(suspension, now);
           const content = (
             <>
               <span className="flex flex-wrap items-center gap-2">
@@ -63,6 +69,11 @@ async function Staff() {
                 ) : invited.has(s.id) ? (
                   <span className="inline-flex h-5 items-center rounded-full border border-dashed border-held/50 bg-held-tint px-2 text-xs text-held">
                     Invite waiting
+                  </span>
+                ) : null}
+                {suspended || suspensionAhead ? (
+                  <span className="inline-flex h-5 items-center rounded-full border border-clay/40 bg-clay-tint px-2 text-xs text-clay">
+                    {suspended ? "Suspended" : "Suspension planned"}
                   </span>
                 ) : null}
                 {!s.active ? (

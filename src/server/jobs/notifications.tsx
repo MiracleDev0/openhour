@@ -41,6 +41,7 @@ import {
   inngest,
   type BookingCancelled,
   type BookingConfirmed,
+  type BookingReassigned,
   type BookingRescheduled,
   type StaffInvited,
 } from "./client";
@@ -160,7 +161,8 @@ async function businessCancellation(
   return { reason, options, allTimes };
 }
 
-type Kind = "confirmation" | "reschedule" | "reminder" | "cancellation";
+type Kind =
+  "confirmation" | "reschedule" | "reassign" | "reminder" | "cancellation";
 
 /**
  * Sends one booking email if the booking is still in the state the email is
@@ -170,7 +172,13 @@ export async function sendBookingEmail(
   { db, mailer }: Deps,
   bookingId: string,
   kind: Kind,
-  opts: { expectedStart?: string; refundKobo?: number; keptKobo?: number } = {},
+  opts: {
+    expectedStart?: string;
+    refundKobo?: number;
+    keptKobo?: number;
+    /** For "reassign": who the booking was with. */
+    fromStaffName?: string;
+  } = {},
 ): Promise<{ startsAt: string; sent: boolean } | null> {
   const loaded = await loadBooking(db, bookingId);
   if (!loaded) return null;
@@ -214,6 +222,11 @@ export async function sendBookingEmail(
       <BookingConfirmedEmail b={data} />
     ) : kind === "reschedule" ? (
       <BookingConfirmedEmail b={data} moved />
+    ) : kind === "reassign" ? (
+      <BookingConfirmedEmail
+        b={data}
+        reassignedFrom={opts.fromStaffName ?? "The person you booked with"}
+      />
     ) : kind === "reminder" ? (
       <BookingReminderEmail b={data} />
     ) : (
@@ -231,6 +244,7 @@ export async function sendBookingEmail(
   const prefix = {
     confirmation: "Booked",
     reschedule: "Moved",
+    reassign: "Updated",
     reminder: "Reminder",
     cancellation: "Cancelled",
   }[kind];
@@ -409,6 +423,25 @@ export function notificationFunctions(deps: Deps) {
     },
   );
 
+  /**
+   * Same time, someone else: one email with the updated calendar entry. The
+   * reminder already planned still goes, and names whoever it's with by then.
+   */
+  const reassignedEmail = inngest.createFunction(
+    {
+      id: "booking-reassigned-email",
+      triggers: [{ event: "booking/reassigned" }],
+      cancelOn: [{ event: "booking/cancelled", match: "data.bookingId" }],
+    },
+    async ({ event, step }) => {
+      const { bookingId, fromStaffName } =
+        event.data as BookingReassigned["data"];
+      return step.run("send-reassign", () =>
+        sendBookingEmail(deps, bookingId, "reassign", { fromStaffName }),
+      );
+    },
+  );
+
   const inviteEmail = inngest.createFunction(
     { id: "staff-invite-email", triggers: [{ event: "team/invited" }] },
     async ({ event, step }) => {
@@ -417,5 +450,11 @@ export function notificationFunctions(deps: Deps) {
     },
   );
 
-  return [bookingEmails, rescheduledEmails, cancellationEmail, inviteEmail];
+  return [
+    bookingEmails,
+    rescheduledEmails,
+    reassignedEmail,
+    cancellationEmail,
+    inviteEmail,
+  ];
 }
