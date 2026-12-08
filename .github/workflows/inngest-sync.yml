@@ -1,0 +1,14 @@
+name: Sync Inngest
+
+# Inngest only runs functions it knows about. After each production deploy,
+# tell it to read the live function list again, so new jobs start at once.
+on:
+  deployment_status:
+
+jobs:
+  sync:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register functions with Inngest
+        run: curl --fail-with-body -sS -X PUT "https://openhour-nine.vercel.app/api/inngest"
