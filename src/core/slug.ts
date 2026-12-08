@@ -67,3 +67,29 @@ export function nextFreeSlug(base: string, taken: ReadonlySet<string>): string {
     if (isFree(candidate)) return candidate;
   }
 }
+
+export const MIN_SLUG_LENGTH = 3;
+
+/**
+ * A link the owner typed, tidied ("Gracey Hair" → "gracey-hair") and checked.
+ * Says how to fix it when it can't be used.
+ */
+export function checkSlug(
+  input: string,
+): { ok: true; slug: string } | { ok: false; message: string } {
+  const typed = input.trim().toLowerCase();
+  if (!typed) return { ok: false, message: "Enter a link" };
+  if (/[^a-z0-9\s_-]/.test(typed))
+    return {
+      ok: false,
+      message: "Use letters, numbers and hyphens only, like gracey-hair",
+    };
+  const slug = typed.replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (slug.length < MIN_SLUG_LENGTH)
+    return { ok: false, message: "Make it at least 3 characters" };
+  if (slug.length > MAX_SLUG_LENGTH)
+    return { ok: false, message: "Keep it under 40 characters" };
+  if (isReservedSlug(slug))
+    return { ok: false, message: "That link is used by OpenHour itself" };
+  return { ok: true, slug };
+}

@@ -20,6 +20,7 @@ import {
   type BookingByToken,
 } from "@/features/booking/queries";
 import { buttonVariants } from "@/ui/button";
+import { redirectIfMoved } from "@/features/business/moved";
 
 export const metadata: Metadata = {
   title: "Your booking",
@@ -183,7 +184,10 @@ async function Booking({ params, searchParams }: Props) {
     searchParams,
   ]);
   const b = await getBookingByToken(slug, token);
-  if (!b) notFound();
+  if (!b) {
+    await redirectIfMoved(slug, `/booked/${token}`, query);
+    notFound();
+  }
   const firstName = b.customerName.split(" ")[0];
   const time = formatInstant(b.startsAt, b.timezone);
   const bookAgain = (

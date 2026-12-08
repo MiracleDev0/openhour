@@ -3,24 +3,31 @@
 // Owner-only changes made from the dashboard's setup screens. Every action
 // checks the owner's session first, and every id that comes from the page is
 // checked against their business before anything is written.
-import { and, eq, inArray } from "drizzle-orm";
-import { updateTag } from "next/cache";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { defaultWeeklyHours, isOpenAnyDay, toRules } from "@/core/hours";
+import { checkSlug } from "@/core/slug";
 import { todayIn, wholeDaysToPeriod } from "@/core/time";
-import { fieldErrors, formText, type FormState } from "@/lib/form";
+import {
+  fieldErrors,
+  formText,
+  isUniqueViolation,
+  type FormState,
+} from "@/lib/form";
 import { requireOwner } from "@/server/authz";
 import { db } from "@/server/db";
 import {
   availabilityRule,
   business,
   organization,
+  previousSlug,
   service,
   staff,
   staffService,
   timeOff,
 } from "@/server/db/schema";
-import { businessTag, getBusinessSummary, isUuid } from "./queries";
+import { businessTag, getBusinessSummary, isUuid, slugTag } from "./queries";
 import {
   businessProfileSchema,
   policiesSchema,
@@ -369,6 +376,75 @@ export async function saveBusinessProfile(
 
   updateTag(businessTag(ctx.businessId));
   return { values, saved: true };
+}
+
+const LINK_TAKEN = "That link is taken. Try another, like adding your area.";
+
+/**
+ * Changes the booking link. The old one is kept for this business: opening
+ * it redirects to the new one, and no one else can take it.
+ */
+export async function saveBookingLink(
+  _: FormState<{ slug: string }>,
+  form: FormData,
+): Promise<FormState<{ slug: string }>> {
+  const ctx = await requireOwner();
+  const values = { slug: formText(form, "slug") };
+  const checked = checkSlug(values.slug);
+  if (!checked.ok) return { values, fieldErrors: { slug: checked.message } };
+  const slug = checked.slug;
+  const old = ctx.slug;
+  if (slug === old) return { values: { slug }, saved: true };
+
+  const [inUse] = await db
+    .select({ id: organization.id })
+    .from(organization)
+    .where(
+      and(eq(organization.slug, slug), ne(organization.id, ctx.businessId)),
+    )
+    .limit(1);
+  const [onceUsed] = await db
+    .select({ businessId: previousSlug.businessId })
+    .from(previousSlug)
+    .where(eq(previousSlug.slug, slug))
+    .limit(1);
+  if (inUse || (onceUsed && onceUsed.businessId !== ctx.businessId))
+    return { values, fieldErrors: { slug: LINK_TAKEN } };
+
+  try {
+    await db.transaction(async (tx) => {
+      // Going back to a link they had before: it's current again.
+      await tx
+        .delete(previousSlug)
+        .where(
+          and(
+            eq(previousSlug.slug, slug),
+            eq(previousSlug.businessId, ctx.businessId),
+          ),
+        );
+      await tx
+        .insert(previousSlug)
+        .values({ slug: old, businessId: ctx.businessId })
+        .onConflictDoNothing();
+      await tx
+        .update(organization)
+        .set({ slug })
+        .where(eq(organization.id, ctx.businessId));
+    });
+  } catch (error) {
+    // Someone else took it a moment ago.
+    if (isUniqueViolation(error))
+      return { values, fieldErrors: { slug: LINK_TAKEN } };
+    console.error("save booking link failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+
+  // Both links' cached pages: the old one now redirects, the new one shows them.
+  updateTag(slugTag(old));
+  updateTag(slugTag(slug));
+  updateTag(businessTag(ctx.businessId));
+  refresh();
+  return { values: { slug }, saved: true };
 }
 
 type PolicyValues = {

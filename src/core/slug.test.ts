@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SLUG_LENGTH, nextFreeSlug, slugify } from "./slug";
+import { checkSlug, MAX_SLUG_LENGTH, nextFreeSlug, slugify } from "./slug";
 
 describe("slugify", () => {
   it.each([
@@ -40,5 +40,32 @@ describe("nextFreeSlug", () => {
     const slug = nextFreeSlug(base, new Set([base]));
     expect(slug).toHaveLength(MAX_SLUG_LENGTH);
     expect(slug.endsWith("-2")).toBe(true);
+  });
+});
+
+describe("checkSlug", () => {
+  it("tidies what the owner typed", () => {
+    expect(checkSlug("  Gracey Hair  ")).toEqual({
+      ok: true,
+      slug: "gracey-hair",
+    });
+    expect(checkSlug("gracey__hair--studio-")).toEqual({
+      ok: true,
+      slug: "gracey-hair-studio",
+    });
+  });
+
+  it("says how to fix a link it can't use", () => {
+    expect(checkSlug("")).toMatchObject({ ok: false, message: "Enter a link" });
+    expect(checkSlug("gracey's")).toMatchObject({
+      ok: false,
+      message: "Use letters, numbers and hyphens only, like gracey-hair",
+    });
+    expect(checkSlug("ab")).toMatchObject({ ok: false });
+    expect(checkSlug("a".repeat(41))).toMatchObject({ ok: false });
+    expect(checkSlug("Dashboard")).toMatchObject({
+      ok: false,
+      message: "That link is used by OpenHour itself",
+    });
   });
 });

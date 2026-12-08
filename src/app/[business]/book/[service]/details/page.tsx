@@ -17,6 +17,7 @@ import {
   getBookingBusiness,
 } from "@/features/booking/queries";
 import { buttonVariants } from "@/ui/button";
+import { redirectIfMoved } from "@/features/business/moved";
 
 export const metadata: Metadata = {
   title: "Your details",
@@ -35,6 +36,7 @@ async function Details({ params, searchParams }: Props) {
     searchParams,
   ]);
   const biz = await getBookingBusiness(slug);
+  if (!biz) await redirectIfMoved(slug, `/book/${serviceId}/details`, query);
   const svc = biz ? await getBookableService(biz.id, serviceId) : null;
   if (!biz || !svc) notFound();
 

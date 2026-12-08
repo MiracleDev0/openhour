@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { Button } from "@/ui/button";
 import { FormError } from "@/ui/form-error";
 import { Field, Input } from "@/ui/input";
 import { SavedNote } from "@/ui/saved-note";
 import { Select } from "@/ui/select";
-import { saveBusinessProfile, savePolicies } from "../setup-actions";
+import {
+  saveBookingLink,
+  saveBusinessProfile,
+  savePolicies,
+} from "../setup-actions";
 import {
   ADVANCE_OPTIONS,
   CANCEL_OPTIONS,
@@ -70,9 +74,9 @@ export function BusinessProfileForm({
         error={errors.name}
         hint={
           <>
-            Your link stays{" "}
-            <span className="font-mono wrap-anywhere text-ink">{link}</span> so
-            links you&apos;ve shared keep working.
+            Renaming doesn&apos;t change your link,{" "}
+            <span className="font-mono wrap-anywhere text-ink">{link}</span>.
+            You can change it under Your booking link.
           </>
         }
       >
@@ -225,6 +229,91 @@ export function PoliciesForm({ initial }: { initial: PoliciesInitial }) {
       <p className="text-xs text-ink-2">Deposits are set on each service.</p>
       <FormError message={state.formError} />
       <SubmitRow pending={pending} saved={state.saved} label="Save rules" />
+    </form>
+  );
+}
+
+/**
+ * The booking link, changed on its own so a small rename doesn't move it.
+ * Old links keep working: they redirect to this one.
+ */
+export function BookingLinkForm({
+  host,
+  slug,
+  suggestion,
+  previous,
+}: {
+  host: string;
+  slug: string;
+  /** From the business's current name, if it differs from the link. */
+  suggestion: string | null;
+  /** Links used before, which now redirect here. */
+  previous: string[];
+}) {
+  const [state, action, pending] = useActionState(saveBookingLink, {});
+  const input = useRef<HTMLInputElement>(null);
+  const errors = state.fieldErrors ?? {};
+  return (
+    <form action={action} noValidate className="max-w-xl space-y-5">
+      <Field
+        label="Booking link"
+        error={errors.slug}
+        hint="Safe to change: anyone who opens an old link is sent to the new one, including links in emails customers already have."
+      >
+        {(p) => (
+          <div className="flex items-stretch">
+            <span
+              aria-hidden
+              className="flex items-center rounded-l-sm border border-r-0 border-rule bg-rule-2 px-3 font-mono text-sm text-ink-2"
+            >
+              {host}/
+            </span>
+            <Input
+              {...p}
+              ref={input}
+              name="slug"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="rounded-l-none font-mono"
+              defaultValue={state.values?.slug ?? slug}
+              required
+            />
+          </div>
+        )}
+      </Field>
+      {suggestion ? (
+        <p className="text-sm text-ink-2">
+          From your name:{" "}
+          <button
+            type="button"
+            className="font-mono text-ink underline decoration-rule underline-offset-4 hover:decoration-ink"
+            onClick={() => {
+              if (input.current) {
+                input.current.value = suggestion;
+                input.current.focus();
+              }
+            }}
+          >
+            {suggestion}
+          </button>
+        </p>
+      ) : null}
+      <FormError message={state.formError} />
+      <SubmitRow pending={pending} saved={state.saved} label="Save link" />
+      {previous.length ? (
+        <p className="text-sm text-ink-2">
+          Old links that send people here:{" "}
+          {previous.map((p, i) => (
+            <span key={p}>
+              {i ? ", " : ""}
+              <span className="font-mono">
+                {host}/{p}
+              </span>
+            </span>
+          ))}
+        </p>
+      ) : null}
     </form>
   );
 }

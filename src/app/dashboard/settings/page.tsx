@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { slugify } from "@/core/slug";
 import {
+  BookingLinkForm,
   BusinessProfileForm,
   PoliciesForm,
 } from "@/features/business/components/settings-forms";
-import { getBusinessSettings } from "@/features/business/queries";
+import {
+  getBusinessSettings,
+  getPreviousSlugs,
+} from "@/features/business/queries";
 import {
   PageHeader,
   PageSkeleton,
@@ -18,9 +23,14 @@ export const metadata: Metadata = { title: "Settings" };
 
 async function Settings() {
   const ctx = await requireOwnerPage();
-  const settings = await getBusinessSettings(ctx.businessId);
+  const [settings, previous] = await Promise.all([
+    getBusinessSettings(ctx.businessId),
+    getPreviousSlugs(ctx.businessId),
+  ]);
   if (!settings) notFound();
-  const link = `${new URL(baseURL).host}/${settings.slug}`;
+  const host = new URL(baseURL).host;
+  const link = `${host}/${settings.slug}`;
+  const suggestion = slugify(settings.name);
 
   return (
     <div className="space-y-10">
@@ -47,6 +57,23 @@ async function Settings() {
           initial={settings}
           zones={timeZoneOptions()}
           link={link}
+        />
+      </section>
+      <section
+        aria-labelledby="link-title"
+        className="border-t border-rule pt-6"
+      >
+        <h2 id="link-title" className="font-display text-xl">
+          Your booking link
+        </h2>
+        <p className="mt-1 mb-5 text-sm text-ink-2">
+          The address customers use to book you.
+        </p>
+        <BookingLinkForm
+          host={host}
+          slug={settings.slug}
+          suggestion={suggestion !== settings.slug ? suggestion : null}
+          previous={previous.filter((p) => p !== settings.slug)}
         />
       </section>
     </div>

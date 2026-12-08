@@ -6,6 +6,7 @@ import { formatNaira } from "@/core/money";
 import { buttonVariants } from "@/ui/button";
 import { getPublicBusiness } from "@/features/business/queries";
 import Link from "next/link";
+import { redirectIfMoved } from "@/features/business/moved";
 
 type Props = PageProps<"/[business]">;
 
@@ -29,7 +30,10 @@ function durationText(minutes: number) {
 async function BusinessPage({ params }: Pick<Props, "params">) {
   const { business: slug } = await params;
   const business = await getPublicBusiness(slug);
-  if (!business) notFound();
+  if (!business) {
+    await redirectIfMoved(slug);
+    notFound();
+  }
 
   return (
     <>
