@@ -15,7 +15,8 @@ import {
   isUniqueViolation,
   type FormState,
 } from "@/lib/form";
-import { requireOwner } from "@/server/authz";
+import { canManagePerson } from "@/core/permissions";
+import { requirePermission, type BusinessContext } from "@/server/authz";
 import { db } from "@/server/db";
 import {
   availabilityRule,
@@ -27,7 +28,13 @@ import {
   staffService,
   timeOff,
 } from "@/server/db/schema";
-import { businessTag, getBusinessSummary, isUuid, slugTag } from "./queries";
+import {
+  businessTag,
+  getBusinessSummary,
+  getTeamMember,
+  isUuid,
+  slugTag,
+} from "./queries";
 import {
   businessProfileSchema,
   policiesSchema,
@@ -60,8 +67,16 @@ async function ownServiceIds(businessId: string, ids: string[]) {
   return rows.map((r) => r.id);
 }
 
-async function ownsStaff(businessId: string, staffId: string) {
-  return (await ownStaffIds(businessId, [staffId])).length === 1;
+/**
+ * Whether the signed-in person may change this team member: in their
+ * business, and allowed by the rules (a manager can't change the owner or
+ * another manager).
+ */
+async function mayManage(ctx: BusinessContext, staffId: string) {
+  const target = await getTeamMember(ctx.businessId, staffId);
+  return (
+    !!target && canManagePerson({ role: ctx.role, userId: ctx.user.id }, target)
+  );
 }
 
 // ── Services ────────────────────────────────────────────────────────────────
@@ -84,7 +99,7 @@ export async function saveService(
   _: FormState<ServiceValues>,
   form: FormData,
 ): Promise<FormState<ServiceValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("services.edit");
   const values: ServiceValues = {
     name: formText(form, "name"),
     description: formText(form, "description"),
@@ -157,7 +172,7 @@ export async function createStaff(
   _: FormState<StaffValues>,
   form: FormData,
 ): Promise<FormState<StaffValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.manage");
   const values = { ...staffValues(form), active: "on" };
   const parsed = staffSchema.safeParse(values);
   if (!parsed.success)
@@ -208,12 +223,12 @@ export async function updateStaff(
   _: FormState<StaffValues>,
   form: FormData,
 ): Promise<FormState<StaffValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.manage");
   const values = staffValues(form);
   const parsed = staffSchema.safeParse(values);
   if (!parsed.success)
     return { values, fieldErrors: fieldErrors(parsed.error) };
-  if (!(await ownsStaff(ctx.businessId, staffId)))
+  if (!(await mayManage(ctx, staffId)))
     return { values, formError: "That person is no longer on your team." };
   const services = await ownServiceIds(ctx.businessId, parsed.data.serviceIds);
 
@@ -248,12 +263,12 @@ export async function saveStaffHours(
   _: FormState<{ hours: string }>,
   form: FormData,
 ): Promise<FormState<{ hours: string }>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.manage");
   const parsed = weeklyHoursSchema.safeParse(formText(form, "hours"));
   if (!parsed.success) {
     return { formError: parsed.error.issues.map((i) => i.message).join(" ") };
   }
-  if (!(await ownsStaff(ctx.businessId, staffId)))
+  if (!(await mayManage(ctx, staffId)))
     return { formError: "That person is no longer on your team." };
 
   try {
@@ -283,7 +298,7 @@ export async function addTimeOff(
   _: FormState<TimeOffValues>,
   form: FormData,
 ): Promise<FormState<TimeOffValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.manage");
   const values = {
     from: formText(form, "from"),
     // One day off is the common case, so an empty "to" means the same day.
@@ -298,7 +313,7 @@ export async function addTimeOff(
   const parsed = timeOffSchema(todayIn(zone)).safeParse(values);
   if (!parsed.success)
     return { values, fieldErrors: fieldErrors(parsed.error) };
-  if (!(await ownsStaff(ctx.businessId, staffId)))
+  if (!(await mayManage(ctx, staffId)))
     return { values, formError: "That person is no longer on your team." };
 
   try {
@@ -318,16 +333,15 @@ export async function addTimeOff(
 
 /** Form action for a time-off row's Remove button. */
 export async function removeTimeOff(form: FormData): Promise<void> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("team.manage");
   const id = formText(form, "id");
   if (!isUuid(id)) return;
-  const owned = db
-    .select({ id: staff.id })
-    .from(staff)
-    .where(eq(staff.businessId, ctx.businessId));
-  await db
-    .delete(timeOff)
-    .where(and(eq(timeOff.id, id), inArray(timeOff.staffId, owned)));
+  const [row] = await db
+    .select({ staffId: timeOff.staffId })
+    .from(timeOff)
+    .where(eq(timeOff.id, id));
+  if (!row || !(await mayManage(ctx, row.staffId))) return;
+  await db.delete(timeOff).where(eq(timeOff.id, id));
   updateTag(businessTag(ctx.businessId));
 }
 
@@ -345,7 +359,7 @@ export async function saveBusinessProfile(
   _: FormState<ProfileValues>,
   form: FormData,
 ): Promise<FormState<ProfileValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("business.settings");
   const values = {
     name: formText(form, "name"),
     timezone: formText(form, "timezone"),
@@ -388,7 +402,7 @@ export async function saveBookingLink(
   _: FormState<{ slug: string }>,
   form: FormData,
 ): Promise<FormState<{ slug: string }>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("business.settings");
   const values = { slug: formText(form, "slug") };
   const checked = checkSlug(values.slug);
   if (!checked.ok) return { values, fieldErrors: { slug: checked.message } };
@@ -458,7 +472,7 @@ export async function savePolicies(
   _: FormState<PolicyValues>,
   form: FormData,
 ): Promise<FormState<PolicyValues>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("business.settings");
   const values = {
     minNoticeMin: formText(form, "minNoticeMin"),
     maxAdvanceDays: formText(form, "maxAdvanceDays"),

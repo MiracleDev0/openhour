@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { can, canManagePerson } from "@/core/permissions";
 import { Suspense } from "react";
 import { formatPlainDate, periodToWholeDays, todayIn } from "@/core/time";
 import { HoursForm } from "@/features/business/components/hours-form";
@@ -8,6 +9,7 @@ import { TimeOffForm } from "@/features/business/components/time-off";
 import {
   getBusinessSettings,
   getStaffMember,
+  getTeamMember,
   listServices,
 } from "@/features/business/queries";
 import {
@@ -21,7 +23,7 @@ import {
   PageSkeleton,
 } from "@/features/dashboard/components/page-header";
 import { StaffAccess } from "@/features/team/components/staff-access";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 import { Button } from "@/ui/button";
 
 export const metadata: Metadata = { title: "Staff member" };
@@ -54,14 +56,18 @@ function Section({
 }
 
 async function StaffMember({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("team.manage");
   const { id } = await params;
-  const [person, services, settings] = await Promise.all([
+  const [person, member, services, settings] = await Promise.all([
     getStaffMember(ctx.businessId, id),
+    getTeamMember(ctx.businessId, id),
     listServices(ctx.businessId),
     getBusinessSettings(ctx.businessId),
   ]);
-  if (!person || !settings) notFound();
+  if (!person || !member || !settings) notFound();
+  // Managers can't open the owner's or another manager's page.
+  if (!canManagePerson({ role: ctx.role, userId: ctx.user.id }, member))
+    redirect("/dashboard/staff");
   const zone = settings.timezone;
 
   return (
@@ -84,9 +90,14 @@ async function StaffMember({ params }: { params: Promise<{ id: string }> }) {
         <Section
           id="access-title"
           title="Signing in"
-          description="Staff who sign in see their own day. Only you can change services, hours and settings."
+          description="Staff who sign in see their own day. Managers see everyone's day and look after the team. Only the owner changes services, prices and settings."
         >
-          <StaffAccess person={person} me={ctx.user.id} zone={zone} />
+          <StaffAccess
+            person={{ ...person, role: member.role }}
+            me={ctx.user.id}
+            zone={zone}
+            canSetRoles={can(ctx.role, "team.roles")}
+          />
         </Section>
 
         <Section

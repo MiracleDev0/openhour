@@ -3,12 +3,17 @@ import { asc, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import {
+  can,
+  roleFromMember,
+  type Permission,
+  type Role,
+} from "@/core/permissions";
 import { auth } from "./auth";
 import { db } from "./db";
 import { member, organization } from "./db/schema";
 
-/** "owner" runs the business; "staff" works in it (Better Auth role "member"). */
-export type Role = "owner" | "staff";
+export type { Role };
 
 export type BusinessContext = {
   user: { id: string; name: string; email: string };
@@ -18,9 +23,6 @@ export type BusinessContext = {
   slug: string;
   role: Role;
 };
-
-const toRole = (role: string): Role =>
-  role === "owner" || role === "admin" ? "owner" : "staff";
 
 /**
  * The signed-in user and the business they're working in, or null. The
@@ -62,7 +64,7 @@ export const getBusinessContext = cache(
       businessId: membership.organizationId,
       businessName: membership.name,
       slug: membership.slug,
-      role: toRole(membership.role),
+      role: roleFromMember(membership.role),
     };
   },
 );
@@ -82,16 +84,25 @@ export class NotAllowedError extends Error {
   }
 }
 
-/** For Server Actions that change business settings: the owner only. */
-export async function requireOwner(): Promise<BusinessContext> {
+/** For Server Actions: refuses anyone the rules don't allow (core/permissions). */
+export async function requirePermission(
+  permission: Permission,
+): Promise<BusinessContext> {
   const ctx = await requireBusiness();
-  if (ctx.role !== "owner") throw new NotAllowedError();
+  if (!can(ctx.role, permission))
+    throw new NotAllowedError(
+      permission === "team.manage" || permission === "team.invite"
+        ? "Only the owner or a manager can change this."
+        : undefined,
+    );
   return ctx;
 }
 
-/** For owner-only pages: staff are sent back to the dashboard. */
-export async function requireOwnerPage(): Promise<BusinessContext> {
+/** For pages: anyone the rules don't allow goes back to Today. */
+export async function requirePermissionPage(
+  permission: Permission,
+): Promise<BusinessContext> {
   const ctx = await requireBusiness();
-  if (ctx.role !== "owner") redirect("/dashboard");
+  if (!can(ctx.role, permission)) redirect("/dashboard");
   return ctx;
 }

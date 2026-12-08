@@ -9,7 +9,7 @@ import { Button } from "@/ui/button";
 import { FormError } from "@/ui/form-error";
 import { controlClass, Field } from "@/ui/input";
 import { StatusTag } from "@/ui/status";
-import { cancelAsOwner, setOutcome } from "../actions";
+import { cancelForBusiness, setOutcome } from "../actions";
 
 /**
  * The booking's status, with Completed and No-show once it has started.
@@ -78,7 +78,7 @@ export function CancelBooking({
   const [state, action, pending] = useActionState<
     FormState<{ reason: string }>,
     FormData
-  >(cancelAsOwner, {});
+  >(cancelForBusiness, {});
 
   if (!open)
     return (

@@ -3,6 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { can } from "@/core/permissions";
 import { formatInstant, instantToWallClock } from "@/core/time";
 import { getStaffForUser } from "@/features/business/queries";
 import {
@@ -66,7 +67,8 @@ const GONE =
 /**
  * Adds a walk-in or phone booking. Confirmed straight away with no deposit
  * (they pay at the counter); a confirmation email goes only if they gave an
- * address. Staff can add bookings for themselves; the owner, for anyone.
+ * address. Staff can add bookings for themselves; the owner and managers,
+ * for anyone.
  */
 export async function createDeskBooking(
   _: DeskBookingState,
@@ -95,7 +97,7 @@ export async function createDeskBooking(
     return { values, formError: GONE };
   const { serviceId, staff: staffId, key } = choice.data;
 
-  if (ctx.role === "staff") {
+  if (!can(ctx.role, "bookings.all")) {
     const me = await getStaffForUser(ctx.businessId, ctx.user.id);
     if (me?.id !== staffId)
       return { values, formError: "You can add bookings for yourself only." };

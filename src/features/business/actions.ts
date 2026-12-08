@@ -12,7 +12,7 @@ import {
   isUniqueViolation,
   type FormState,
 } from "@/lib/form";
-import { getBusinessContext, requireOwner } from "@/server/authz";
+import { getBusinessContext, requirePermission } from "@/server/authz";
 import { db } from "@/server/db";
 import {
   availabilityRule,
@@ -120,7 +120,7 @@ export async function saveOwnerHours(
   _: FormState<{ hours: string }>,
   form: FormData,
 ): Promise<FormState<{ hours: string }>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("business.settings");
   const parsed = weeklyHoursSchema.safeParse(formText(form, "hours"));
   if (!parsed.success) {
     return { formError: parsed.error.issues.map((i) => i.message).join(" ") };
@@ -154,7 +154,7 @@ export async function createFirstService(
   _: FormState<ServiceInput>,
   form: FormData,
 ): Promise<FormState<ServiceInput>> {
-  const ctx = await requireOwner();
+  const ctx = await requirePermission("business.settings");
   const values = {
     name: formText(form, "name"),
     durationMin: formText(form, "durationMin"),

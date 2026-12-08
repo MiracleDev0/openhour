@@ -17,14 +17,14 @@ import {
 } from "@/features/dashboard/components/page-header";
 import { timeZoneOptions } from "@/lib/time-zones";
 import { baseURL } from "@/server/auth";
-import { requireOwnerPage } from "@/server/authz";
+import { requirePermissionPage } from "@/server/authz";
 import { buttonVariants } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 
 export const metadata: Metadata = { title: "Settings" };
 
 async function Settings() {
-  const ctx = await requireOwnerPage();
+  const ctx = await requirePermissionPage("business.settings");
   const [settings, previous] = await Promise.all([
     getBusinessSettings(ctx.businessId),
     getPreviousSlugs(ctx.businessId),

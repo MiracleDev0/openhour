@@ -30,7 +30,7 @@ export type BookSlotInput = {
   /** Email is null for someone booked at the desk who didn't give one. */
   customer: { name: string; email: string | null; phone: string };
   /** Who made it, when not the customer: the owner or staff, at the desk. */
-  actor?: { type: "owner" | "staff"; id: string };
+  actor?: { type: "owner" | "manager" | "staff"; id: string };
   /** "confirmed" when nothing is owed; "held" while a deposit is paid. */
   status: Extract<BookingStatus, "held" | "confirmed">;
   /** For held bookings: when the hold runs out. */
@@ -264,7 +264,10 @@ export async function cancelBooking(
     bookingId: string;
     /** The booking must belong to this business. */
     businessId: string;
-    actor: { type: "customer" | "owner" | "staff" | "system"; id?: string };
+    actor: {
+      type: "customer" | "owner" | "manager" | "staff" | "system";
+      id?: string;
+    };
     reason?: string;
     refundDeposit?: boolean;
     /** The customer cancelled inside the window: a paid deposit is kept. */
@@ -364,7 +367,7 @@ export async function markBooking(
     bookingId: string;
     businessId: string;
     outcome: Outcome;
-    actor: { type: "owner" | "staff"; id: string };
+    actor: { type: "owner" | "manager" | "staff"; id: string };
     /** Set for staff: they can only mark their own bookings. */
     staffId?: string;
     now?: Date;
@@ -430,7 +433,7 @@ export async function rescheduleBooking(
     bookingId: string;
     businessId: string;
     start: Date;
-    actor: { type: "customer" | "owner" | "staff"; id?: string };
+    actor: { type: "customer" | "owner" | "manager" | "staff"; id?: string };
   },
 ): Promise<RescheduleResult> {
   let was: { startsAt: Date; endsAt: Date } | null = null;
