@@ -10,6 +10,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import { transition, type BookingStatus } from "@/core/booking-state";
 import type { Database } from "./db";
 import { emit } from "./jobs/client";
+import { announceBooking } from "./realtime";
 import { booking, bookingEvent, customer, payment } from "./db/schema";
 
 const MINUTE = 60_000;
@@ -140,6 +141,7 @@ export async function bookSlot(
       });
       return created.id;
     });
+    await announceBooking(db, bookingId, "new");
     return { ok: true, bookingId, duplicate: false };
   } catch (error) {
     const pg = pgCode(error);
@@ -170,7 +172,7 @@ export async function expireHoldIfStillHeld(
   bookingId: string,
   now = new Date(),
 ): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  const expired = await db.transaction(async (tx) => {
     const [lapsed] = await tx
       .update(booking)
       .set({ status: "expired" })
@@ -195,6 +197,8 @@ export async function expireHoldIfStillHeld(
     });
     return true;
   });
+  if (expired) await announceBooking(db, bookingId, "updated");
+  return expired;
 }
 
 export type CancelResult =
@@ -270,11 +274,13 @@ export async function cancelBooking(
     });
     return { ok: true, refundKobo };
   });
-  if (result.ok)
+  if (result.ok) {
     await emit({
       name: "booking/cancelled",
       data: { bookingId: input.bookingId, refundKobo: result.refundKobo },
     });
+    await announceBooking(db, input.bookingId, "updated");
+  }
   return result;
 }
 
@@ -297,7 +303,7 @@ export async function markBooking(
   },
 ): Promise<CancelResult> {
   const now = input.now ?? new Date();
-  return db.transaction(async (tx): Promise<CancelResult> => {
+  const result = await db.transaction(async (tx): Promise<CancelResult> => {
     const [b] = await tx
       .select({
         status: booking.status,
@@ -335,4 +341,6 @@ export async function markBooking(
     });
     return { ok: true };
   });
+  if (result.ok) await announceBooking(db, input.bookingId, "updated");
+  return result;
 }

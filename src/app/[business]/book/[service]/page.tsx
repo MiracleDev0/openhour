@@ -19,6 +19,7 @@ import {
   getBookableService,
   getBookingBusiness,
 } from "@/features/booking/queries";
+import { LiveTimes } from "@/features/realtime/live-times";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = {
@@ -151,6 +152,7 @@ async function PickTime({ params, searchParams }: Props) {
   return (
     <>
       {header}
+      <LiveTimes businessId={biz.id} dates={days.map((d) => d.date)} />
 
       {svc.team.length > 1 ? (
         <nav aria-label="Who with" className="mb-6">
