@@ -66,7 +66,7 @@ Confirmation, reminder, cancellation and staff invite emails are written with Re
 
 ## Running the day
 
-The dashboard's Today view is a paper-diary day: a column per staff member, a line at the current time, and held bookings drawn with a dashed amber edge. `J`/`K` move between days, `T` comes back to today, `?` lists the shortcuts.
+The dashboard's Today view is a paper-diary day: a column per staff member, a line at the current time, and held bookings drawn with a dashed amber edge. Calendar shows one person's week the same way. Bookings is a searchable table (upcoming, past, cancelled with who cancelled and why), and Customers counts each person's visits, no-shows and cancellations. Keyboard: `T` today, `C` calendar, `B` bookings, `J`/`K` next and previous day or week, `/` search, `?` the list.
 
 - Opening a booking shows its details and full history (booked, paid, emails, cancelled, refunded), in a panel that the URL opens, so Back closes it.
 - Marking a booking completed or a no-show updates at once and rolls back with a reason if the server refuses (for example, before the appointment has started). Staff can mark only their own bookings.

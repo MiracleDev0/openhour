@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { describeEvent } from "@/core/booking-history";
 import { formatNaira } from "@/core/money";
 import { formatInstant } from "@/core/time";
@@ -78,6 +79,15 @@ export function BookingDetailView({
         </Row>
         {b.notes ? <Row term="Notes">{b.notes}</Row> : null}
       </dl>
+
+      {isOwner ? (
+        <Link
+          href={`/dashboard/customers/${b.customerId}`}
+          className="inline-block text-sm underline decoration-rule underline-offset-4 hover:decoration-ink"
+        >
+          All of {b.customerName.split(" ")[0]}&apos;s bookings
+        </Link>
+      ) : null}
 
       {!b.started && b.status === "confirmed" ? (
         <p className="text-xs text-ink-2">

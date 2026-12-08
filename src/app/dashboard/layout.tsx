@@ -5,11 +5,17 @@ import {
   DashboardNav,
   type NavItem,
 } from "@/features/dashboard/components/nav";
+import { Shortcuts } from "@/features/dashboard/components/shortcuts";
 import { requireBusiness } from "@/server/authz";
 
-const TODAY: NavItem = { href: "/dashboard", label: "Today" };
+const DAY_TO_DAY: NavItem[] = [
+  { href: "/dashboard", label: "Today", shortcut: "T" },
+  { href: "/dashboard/calendar", label: "Calendar", shortcut: "C" },
+  { href: "/dashboard/bookings", label: "Bookings", shortcut: "B" },
+];
 const OWNER_NAV: NavItem[] = [
-  TODAY,
+  ...DAY_TO_DAY,
+  { href: "/dashboard/customers", label: "Customers" },
   { href: "/dashboard/services", label: "Services" },
   { href: "/dashboard/staff", label: "Staff and hours" },
   { href: "/dashboard/settings", label: "Settings" },
@@ -28,7 +34,7 @@ function NavSkeleton() {
 /** Staff only see their day; setup screens are the owner's. */
 async function Nav() {
   const ctx = await requireBusiness();
-  return <DashboardNav items={ctx.role === "owner" ? OWNER_NAV : [TODAY]} />;
+  return <DashboardNav items={ctx.role === "owner" ? OWNER_NAV : DAY_TO_DAY} />;
 }
 
 async function BusinessName() {
@@ -102,6 +108,7 @@ export default function DashboardLayout({
         </div>
       </aside>
       <main className="min-w-0 px-4 py-8 sm:px-8 lg:py-10">{children}</main>
+      <Shortcuts />
     </div>
   );
 }

@@ -62,7 +62,11 @@ test("an owner invites a staff member, who joins and sees only their day", async
   await button(kemi, `Join ${businessName}`).click();
   await expect(kemi).toHaveURL(/\/dashboard$/);
   const nav = kemi.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Today"]);
+  await expect(nav.getByRole("link")).toHaveText([
+    /^Today/,
+    /^Calendar/,
+    /^Bookings/,
+  ]);
   await expect(kemi.getByRole("main").getByText("Your hours")).toBeVisible();
   await expectAccessible(kemi);
 

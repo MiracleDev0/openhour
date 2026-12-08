@@ -93,6 +93,26 @@ test("the owner opens a booking from the diary and cancels it", async ({
     page.getByText(/^No bookings (today|on this day)\.$/),
   ).toBeVisible();
 
+  // It's kept, with the reason, under Bookings › Cancelled.
+  await page.keyboard.press("b");
+  await expect(heading(page, "Bookings")).toBeVisible();
+  await page.getByRole("link", { name: "Cancelled", exact: true }).click();
+  const row = page.getByRole("row", { name: /Tolu Bello/ });
+  await expect(row).toContainText("Stylist is ill");
+  await expect(row).toContainText("Ada Okafor");
+  await expectAccessible(page);
+
+  // The customer's record counts it.
+  await page.goto("/dashboard/customers");
+  const customerRow = page.getByRole("row", { name: /Tolu Bello/ });
+  await expect(customerRow.getByRole("cell").nth(4)).toHaveText("1");
+  await customerRow.getByRole("link", { name: "Tolu Bello" }).click();
+  await expect(heading(page, "Tolu Bello")).toBeVisible();
+  await expect(
+    page.getByText("0 visits · 0 no-shows · 1 cancelled"),
+  ).toBeVisible();
+  await expectAccessible(page);
+
   // The customer's page says so.
   await customer.goto(bookedUrl);
   await expect(heading(customer, "This booking was cancelled.")).toBeVisible();
@@ -117,8 +137,57 @@ test("keyboard shortcuts move between days", async ({ page }) => {
 
   await page.keyboard.press("?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await expect(help.getByText("Previous day")).toBeVisible();
+  await expect(help.getByText("Previous day or week")).toBeVisible();
   await expectAccessible(page);
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
+});
+
+test("the week view shows a person's bookings, a week at a time", async ({
+  page,
+  browser,
+}) => {
+  const { slug } = await onboardedOwner(page);
+  const customer = await customerPage(browser);
+  await customer.goto(`/${slug}`);
+  await customer.getByRole("link", { name: "Book Silk press" }).click();
+  const firstTime = customer
+    .locator('a[href*="/details?"]')
+    .filter({ visible: true })
+    .first();
+  const start = new URL(
+    (await firstTime.getAttribute("href"))!,
+    "http://x",
+  ).searchParams.get("start")!;
+  await firstTime.click();
+  await fillDetails(customer, "Amaka Obi");
+  await button(customer, "Confirm booking").click();
+  await expect(heading(customer, "You're booked, Amaka.")).toBeVisible();
+  await customer.context().close();
+
+  await page.goto(`/dashboard/calendar?week=${lagosDay(start)}`);
+  const longDay = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Lagos",
+  }).format(new Date(start));
+  const column = page
+    .getByRole("region", { name: "Week diary" })
+    .getByRole("region", { name: longDay });
+  await expect(column.getByRole("link", { name: /Amaka Obi/ })).toBeVisible();
+  await expect(page.getByText(/Ada Okafor · 1 booked/)).toBeVisible();
+  await expectAccessible(page);
+
+  // Opening it shows the same panel as the day view.
+  await column.getByRole("link", { name: /Amaka Obi/ }).click();
+  const panel = page.getByRole("dialog", { name: "Amaka Obi" });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/booking=/);
+
+  // J moves a week on; nothing booked there.
+  await page.keyboard.press("j");
+  await expect(page.getByText(/Ada Okafor · 0 booked/)).toBeVisible();
 });

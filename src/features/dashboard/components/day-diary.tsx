@@ -24,52 +24,72 @@ const statusWord: Record<string, string> = {
   no_show: "No-show",
 };
 
+export type DiaryColumn = {
+  key: string;
+  /** Shown at the top, and the column's name for screen readers. */
+  label: string;
+  /** Read out instead of the label, when the label is abbreviated. */
+  longLabel?: string;
+  day: PlainDate;
+  bookings: DayBooking[];
+  /** Today's column on the week view. */
+  highlight?: boolean;
+};
+
 /**
- * The day as a paper diary: a column per staff member, hairline hour rules,
- * and each booking as a block you can open. Scrolls sideways on its own when
- * there are more people than fit.
+ * Days as a paper diary: hairline hour rules, a column per staff member (day
+ * view) or per day (week view), and each booking as a block you can open.
+ * Scrolls sideways on its own when the columns don't fit.
  */
-export function DayDiary({
-  day,
+export function Diary({
   zone,
-  staff,
-  bookings,
+  columns,
   range,
   selectedId,
   hrefFor,
+  showStaff = false,
+  columnWidth = "9.5rem",
 }: {
-  day: PlainDate;
   zone: string;
-  staff: { id: string; name: string }[];
-  bookings: DayBooking[];
+  columns: DiaryColumn[];
   range: TimeRange;
   selectedId?: string;
   hrefFor: (bookingId: string) => string;
+  /** On the week view, say who each booking is with. */
+  showStaff?: boolean;
+  /** The narrowest a column gets before the diary scrolls sideways. */
+  columnWidth?: string;
 }) {
   const height = (range.end - range.start) * PX_PER_MINUTE;
   const marks = hourMarks(range);
-  const columns = `3.5rem repeat(${staff.length}, minmax(9.5rem, 1fr))`;
+  const template = `3.5rem repeat(${columns.length}, minmax(${columnWidth}, 1fr))`;
 
   return (
     <div className="overflow-x-auto rounded-md border border-rule bg-surface">
       <div className="min-w-fit">
-        {/* Who each column is. */}
         <div
-          className="sticky top-0 z-20 grid border-b border-rule bg-surface"
-          style={{ gridTemplateColumns: columns }}
+          aria-hidden
+          className="grid border-b border-rule"
+          style={{ gridTemplateColumns: template }}
         >
           <span />
-          {staff.map((s) => (
+          {columns.map((c) => (
             <span
-              key={s.id}
-              className="truncate border-l border-rule-2 px-3 py-2 text-sm font-medium"
+              key={c.key}
+              className={cn(
+                "truncate border-l border-rule-2 px-3 py-2 text-sm font-medium",
+                c.highlight && "text-ledger",
+              )}
             >
-              {s.name}
+              {c.label}
             </span>
           ))}
         </div>
 
-        <div className="relative grid" style={{ gridTemplateColumns: columns }}>
+        <div
+          className="relative grid"
+          style={{ gridTemplateColumns: template }}
+        >
           {/* Hour labels, and hairlines across every column. */}
           <div aria-hidden className="relative" style={{ height }}>
             {marks.map((m) => (
@@ -93,75 +113,66 @@ export function DayDiary({
                 style={{ top: (m - range.start) * PX_PER_MINUTE }}
               />
             ))}
-            <NowLine
-              day={day}
-              zone={zone}
-              rangeStart={range.start}
-              rangeEnd={range.end}
-              pxPerMinute={PX_PER_MINUTE}
-            />
           </div>
 
-          {staff.map((s) => (
+          {columns.map((c) => (
             <section
-              key={s.id}
-              aria-label={s.name}
+              key={c.key}
+              aria-label={c.longLabel ?? c.label}
               className="relative border-l border-rule-2"
               style={{ height }}
             >
+              <NowLine
+                day={c.day}
+                zone={zone}
+                rangeStart={range.start}
+                rangeEnd={range.end}
+                pxPerMinute={PX_PER_MINUTE}
+              />
               <ul>
-                {bookings
-                  .filter((b) => b.staffId === s.id)
-                  .map((b) => {
-                    const at = minutesOnDay(b.startsAt, b.endsAt, day, zone);
-                    const top =
-                      (Math.max(at.start, range.start) - range.start) *
-                      PX_PER_MINUTE;
-                    const tall = Math.max(
-                      (Math.min(at.end, range.end) -
-                        Math.max(at.start, range.start)) *
-                        PX_PER_MINUTE -
-                        2,
-                      20,
-                    );
-                    const time = `${formatInstant(b.startsAt, zone)}–${formatInstant(b.endsAt, zone)}`;
-                    const note = statusWord[b.status];
-                    return (
-                      <li
-                        key={b.id}
-                        className="absolute inset-x-1"
-                        style={{ top: top + 1, height: tall }}
+                {c.bookings.map((b) => {
+                  const at = minutesOnDay(b.startsAt, b.endsAt, c.day, zone);
+                  const from = Math.max(at.start, range.start);
+                  const to = Math.min(at.end, range.end);
+                  const top = (from - range.start) * PX_PER_MINUTE;
+                  const tall = Math.max((to - from) * PX_PER_MINUTE - 2, 20);
+                  const time = `${formatInstant(b.startsAt, zone)}–${formatInstant(b.endsAt, zone)}`;
+                  const note = statusWord[b.status];
+                  return (
+                    <li
+                      key={b.id}
+                      className="absolute inset-x-1"
+                      style={{ top: top + 1, height: tall }}
+                    >
+                      <Link
+                        href={hrefFor(b.id)}
+                        scroll={false}
+                        data-booking-id={b.id}
+                        aria-current={b.id === selectedId ? "true" : undefined}
+                        className={cn(
+                          "flex h-full flex-col overflow-hidden rounded-sm border-l-4 px-2 py-1 text-left text-xs leading-4 transition-shadow duration-150 hover:shadow-float",
+                          edge[b.status] ?? edge.confirmed,
+                          b.id === selectedId && "ring-2 ring-ink",
+                        )}
                       >
-                        <Link
-                          href={hrefFor(b.id)}
-                          scroll={false}
-                          data-booking-id={b.id}
-                          aria-current={
-                            b.id === selectedId ? "true" : undefined
-                          }
-                          className={cn(
-                            "flex h-full flex-col overflow-hidden rounded-sm border-l-4 px-2 py-1 text-left text-xs leading-4 transition-shadow duration-150 hover:shadow-float",
-                            edge[b.status] ?? edge.confirmed,
-                            b.id === selectedId && "ring-2 ring-ink",
-                          )}
-                        >
-                          <span className="truncate font-medium text-ink">
-                            {b.customerName}
-                          </span>
-                          <span className="truncate">
-                            <span className="tabular">{time}</span> ·{" "}
-                            {b.serviceName}
-                          </span>
-                          {note ? (
-                            <span className="truncate text-ink-2">{note}</span>
-                          ) : null}
-                          <span className="sr-only">
-                            , {formatNaira(b.priceKobo)}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
+                        <span className="truncate font-medium text-ink">
+                          {b.customerName}
+                        </span>
+                        <span className="truncate">
+                          <span className="tabular">{time}</span> ·{" "}
+                          {b.serviceName}
+                          {showStaff ? ` · ${b.staffName}` : ""}
+                        </span>
+                        {note ? (
+                          <span className="truncate text-ink-2">{note}</span>
+                        ) : null}
+                        <span className="sr-only">
+                          , {formatNaira(b.priceKobo)}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
