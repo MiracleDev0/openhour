@@ -8,7 +8,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bookSlot, cancelBooking, type BookSlotInput } from "@/server/booking";
+import {
+  bookSlot,
+  cancelBooking,
+  markBooking,
+  type BookSlotInput,
+} from "@/server/booking";
 import type { Database } from "@/server/db";
 import * as schema from "@/server/db/schema";
 import type { Email, Mailer } from "@/server/email/mailer";
@@ -157,7 +162,7 @@ describe.skipIf(!db)("booking emails against a real database", () => {
       steps: [skipSleep],
     });
 
-    expect(result).toEqual({ reminder: "sent" });
+    expect(result).toEqual({ confirmation: "sent", reminder: "sent" });
     expect(ctx.step.sleepUntil).toHaveBeenCalledWith(
       "wait-for-reminder",
       new Date(start.getTime() - REMINDER_BEFORE_MS),
@@ -191,7 +196,7 @@ describe.skipIf(!db)("booking emails against a real database", () => {
     const { result, ctx } = await emails.execute({
       events: confirmedEvent(bookingId),
     });
-    expect(result).toEqual({ reminder: "too soon" });
+    expect(result).toEqual({ confirmation: "sent", reminder: "too soon" });
     expect(ctx.step.sleepUntil).not.toHaveBeenCalled();
     expect(sent).toHaveLength(1);
   });
@@ -219,7 +224,10 @@ describe.skipIf(!db)("booking emails against a real database", () => {
         skipSleep,
       ],
     });
-    expect(result).toEqual({ reminder: "no longer needed" });
+    expect(result).toEqual({
+      confirmation: "sent",
+      reminder: "no longer needed",
+    });
     expect(sent).toEqual([]);
   });
 
@@ -250,7 +258,10 @@ describe.skipIf(!db)("booking emails against a real database", () => {
         skipSleep,
       ],
     });
-    expect(result).toEqual({ reminder: "no longer needed" });
+    expect(result).toEqual({
+      confirmation: "sent",
+      reminder: "no longer needed",
+    });
     expect(sent).toEqual([]);
   });
 
@@ -350,5 +361,61 @@ describe.skipIf(!db)("booking emails against a real database", () => {
     );
     expect(sent[0].html).toContain(`/invite/${token}`);
     expect(sent[0].text).toContain("Hi Bola");
+  });
+
+  it("marks an appointment completed only once it has started", async () => {
+    const { bookingId, start } = await confirmedBooking(2 * DAY);
+    const mark = (now: Date, outcome: "complete" | "mark_no_show") =>
+      markBooking(db!, {
+        bookingId,
+        businessId,
+        outcome,
+        actor: { type: "owner", id: ownerId },
+        now,
+      });
+
+    expect(await mark(new Date(start.getTime() - 60_000), "complete")).toEqual({
+      ok: false,
+      reason: "You can mark this once the appointment has started.",
+    });
+    expect(await mark(new Date(start.getTime() + 60_000), "complete")).toEqual({
+      ok: true,
+    });
+    // Once it's done, it can't become a no-show.
+    expect(
+      await mark(new Date(start.getTime() + 120_000), "mark_no_show"),
+    ).toEqual({ ok: false, reason: "This booking has already happened." });
+    expect(await eventTypes(bookingId)).toContain("completed");
+  });
+
+  it("lets staff mark only their own bookings", async () => {
+    const { bookingId, start } = await confirmedBooking(8 * DAY);
+    const later = new Date(start.getTime() + 60_000);
+    const someoneElse = await markBooking(db!, {
+      bookingId,
+      businessId,
+      outcome: "mark_no_show",
+      actor: { type: "staff", id: "staff-user" },
+      staffId: randomUUID(),
+      now: later,
+    });
+    expect(someoneElse).toEqual({
+      ok: false,
+      reason: "That booking doesn't exist.",
+    });
+    const theirs = await markBooking(db!, {
+      bookingId,
+      businessId,
+      outcome: "mark_no_show",
+      actor: { type: "staff", id: "staff-user" },
+      staffId: ada,
+      now: later,
+    });
+    expect(theirs).toEqual({ ok: true });
+    const [row] = await db!
+      .select({ status: booking.status })
+      .from(booking)
+      .where(eq(booking.id, bookingId));
+    expect(row.status).toBe("no_show");
   });
 });

@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { describeEvent, type HistoryEntry } from "./booking-history";
+
+const entry = (e: Partial<HistoryEntry>): HistoryEntry => ({
+  type: "created",
+  toStatus: null,
+  actorType: "system",
+  actorName: null,
+  data: null,
+  ...e,
+});
+
+describe("describeEvent", () => {
+  it("says how the booking was made", () => {
+    expect(describeEvent(entry({ toStatus: "confirmed" }))).toBe(
+      "Booked online",
+    );
+    expect(describeEvent(entry({ toStatus: "held" }))).toBe(
+      "Booked online; time held while they pay the deposit",
+    );
+  });
+
+  it("names who cancelled and why", () => {
+    expect(
+      describeEvent(
+        entry({
+          type: "cancelled",
+          actorType: "owner",
+          actorName: "Grace Bello",
+          data: { reason: "Stylist is ill" },
+        }),
+      ),
+    ).toBe("Cancelled by Grace Bello: Stylist is ill");
+    expect(
+      describeEvent(entry({ type: "cancelled", actorType: "customer" })),
+    ).toBe("Cancelled by the customer");
+  });
+
+  it("shows refunds in naira", () => {
+    expect(
+      describeEvent(
+        entry({ type: "refund_due", data: { amountKobo: 1_000_000 } }),
+      ),
+    ).toBe("Refund of ₦10,000 started");
+    expect(describeEvent(entry({ type: "refunded" }))).toBe(
+      "Deposit refunded through Paystack",
+    );
+  });
+
+  it("says when an email wasn't sent", () => {
+    expect(
+      describeEvent(
+        entry({ type: "confirmation_email", data: { sent: true } }),
+      ),
+    ).toBe("Confirmation email sent");
+    expect(
+      describeEvent(entry({ type: "reminder_email", data: { sent: false } })),
+    ).toBe("Reminder email not sent (email isn't set up)");
+  });
+
+  it("names who marked the outcome", () => {
+    expect(
+      describeEvent(
+        entry({ type: "no_show", actorType: "staff", actorName: "Ada Okafor" }),
+      ),
+    ).toBe("Marked as a no-show by Ada Okafor");
+  });
+
+  it("falls back to readable words for anything new", () => {
+    expect(describeEvent(entry({ type: "moved_by_owner" }))).toBe(
+      "Moved by owner",
+    );
+  });
+});

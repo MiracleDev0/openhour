@@ -230,14 +230,15 @@ export function notificationFunctions(deps: Deps) {
       const confirmed = await step.run("send-confirmation", () =>
         sendBookingEmail(deps, bookingId, "confirmation"),
       );
-      if (!confirmed) return { reminder: "not confirmed" };
+      if (!confirmed) return { confirmation: "not confirmed" };
+      const confirmation = confirmed.sent ? "sent" : "skipped";
 
       // Decided inside a step so the answer is the same when the run replays.
       const remindAt = await step.run("plan-reminder", () => {
         const at = new Date(confirmed.startsAt).getTime() - REMINDER_BEFORE_MS;
         return at > Date.now() ? new Date(at).toISOString() : null;
       });
-      if (!remindAt) return { reminder: "too soon" };
+      if (!remindAt) return { confirmation, reminder: "too soon" };
 
       await step.sleepUntil("wait-for-reminder", new Date(remindAt));
       const reminded = await step.run("send-reminder", () =>
@@ -245,7 +246,10 @@ export function notificationFunctions(deps: Deps) {
           expectedStart: confirmed.startsAt,
         }),
       );
-      return { reminder: reminded ? "sent" : "no longer needed" };
+      return {
+        confirmation,
+        reminder: reminded ? "sent" : "no longer needed",
+      };
     },
   );
 

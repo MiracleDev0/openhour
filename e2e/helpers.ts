@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /** Next keeps recently visited routes mounted but hidden; match what's visible. */
 export const field = (page: Page, label: string) =>
@@ -64,4 +64,26 @@ export function lagosDate(days = 0) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
     new Date(Date.now() + days * 86_400_000),
   );
+}
+
+/** A customer in their own browser (same phone or desktop setup), with no account. */
+export async function customerPage(browser: Browser) {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } =
+    test.info().project.use;
+  const context = await browser.newContext({
+    viewport,
+    userAgent,
+    deviceScaleFactor,
+    isMobile,
+    hasTouch,
+  });
+  return context.newPage();
+}
+
+export async function fillDetails(page: Page, name: string) {
+  await field(page, "Your name").fill(name);
+  await field(page, "Email").fill(
+    `${name.toLowerCase().replace(/\W+/g, ".")}@example.com`,
+  );
+  await field(page, "Phone").fill("0803 123 4567");
 }
