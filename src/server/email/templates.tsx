@@ -9,6 +9,7 @@ import {
   Heading,
   Hr,
   Html,
+  Link,
   Preview,
   Section,
   Text,
@@ -226,39 +227,101 @@ export function BookingReminderEmail({ b }: { b: BookingEmailData }) {
   );
 }
 
+/** A nearby free time, linked straight to booking it. */
+export type RebookOption = { label: string; href: string };
+
 export function BookingCancelledEmail({
   b,
   refundKobo,
   keptKobo,
+  byBusiness,
 }: {
   b: BookingEmailData;
   /** Set when the deposit is going back. */
   refundKobo?: number;
   /** Set when they cancelled inside the window and the deposit is kept. */
   keptKobo?: number;
+  /**
+   * Set when the business called it off rather than the customer: the email
+   * says sorry, gives their reason and offers the nearest free times.
+   */
+  byBusiness?: {
+    reason: string | null;
+    options: RebookOption[];
+    /** The service's page, for every other time. */
+    allTimes: string;
+  };
 }) {
+  const when = `${formatInstant(b.startsAt, b.timezone, "long")} at ${formatInstant(b.startsAt, b.timezone)}`;
+  const money = refundKobo
+    ? ` Your ${formatNaira(refundKobo)} deposit is being refunded in full; it can take a few days to show.`
+    : keptKobo
+      ? ` As it was cancelled inside ${b.businessName}'s free-cancellation window, the ${formatNaira(keptKobo)} deposit isn't refunded.`
+      : "";
   return (
     <Layout
-      preview={`Your ${b.serviceName} booking with ${b.businessName} is cancelled`}
+      preview={
+        byBusiness
+          ? `Sorry: ${b.businessName} had to cancel your ${b.serviceName}`
+          : `Your ${b.serviceName} booking with ${b.businessName} is cancelled`
+      }
       footer={footerFor(b)}
     >
       <Text style={{ ...label, color: color.held, fontWeight: 600 }}>
         Cancelled
       </Text>
       <Heading as="h1" style={h1}>
-        Your booking is cancelled.
+        {byBusiness
+          ? `We're sorry, ${firstName(b.customerName)}.`
+          : "Your booking is cancelled."}
       </Heading>
-      <Text style={p}>
-        {firstName(b.customerName)}, your {b.serviceName} with {b.businessName}{" "}
-        on {formatInstant(b.startsAt, b.timezone, "long")} at{" "}
-        {formatInstant(b.startsAt, b.timezone)} won&apos;t go ahead.
-        {refundKobo
-          ? ` Your ${formatNaira(refundKobo)} deposit is being refunded; it can take a few days to show.`
-          : keptKobo
-            ? ` As it was cancelled inside ${b.businessName}'s free-cancellation window, the ${formatNaira(keptKobo)} deposit isn't refunded.`
+      {byBusiness ? (
+        <Text style={p}>
+          {b.businessName} had to cancel your {b.serviceName} on {when}.
+          {byBusiness.reason
+            ? ` Their reason: “${byBusiness.reason.replace(/[.!?]+$/, "")}”.`
             : ""}
-      </Text>
+          {money}
+        </Text>
+      ) : (
+        <Text style={p}>
+          {firstName(b.customerName)}, your {b.serviceName} with{" "}
+          {b.businessName} on {when} won&apos;t go ahead.
+          {money}
+        </Text>
+      )}
       <Details b={b} accent={color.held} />
+      {byBusiness ? (
+        <Section style={{ margin: "0 0 20px" }}>
+          <Text style={{ ...p, fontWeight: 600 }}>
+            {byBusiness.options.length
+              ? "Book again in one tap. The nearest free times:"
+              : "Book another time when it suits you."}
+          </Text>
+          {byBusiness.options.map((o) => (
+            <Button
+              key={o.href}
+              href={o.href}
+              style={{
+                ...button,
+                display: "block",
+                margin: "0 0 8px",
+                textAlign: "center",
+              }}
+            >
+              {o.label}
+            </Button>
+          ))}
+          <Text style={{ ...p, marginTop: 12 }}>
+            <Link
+              href={byBusiness.allTimes}
+              style={{ color: color.ink, textDecoration: "underline" }}
+            >
+              See all times for {b.serviceName}
+            </Link>
+          </Text>
+        </Section>
+      ) : null}
       <Text style={p}>
         {b.businessPhone
           ? `Questions? Call ${b.businessName} on ${b.businessPhone}.`

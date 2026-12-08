@@ -4,7 +4,13 @@ import "server-only";
 // an email never goes out about a booking that has since changed.
 import { and, desc, eq, gt } from "drizzle-orm";
 import { calendarFile } from "@/core/ics";
-import { formatInstant } from "@/core/time";
+import { nearestSlots } from "@/core/availability";
+import { formatInstant, todayIn } from "@/core/time";
+import {
+  getAvailability,
+  getBookableService,
+  getBookingBusiness,
+} from "@/features/booking/queries";
 import { bookingLinkToken, bookingUrl } from "../booking-links";
 import type { Database } from "../db";
 import {
@@ -28,6 +34,7 @@ import {
   renderEmail,
   StaffInviteEmail,
   type BookingEmailData,
+  type RebookOption,
 } from "../email/templates";
 import { absoluteUrl } from "../site-url";
 import {
@@ -48,6 +55,8 @@ async function loadBooking(db: Database, bookingId: string) {
     .select({
       id: booking.id,
       businessId: booking.businessId,
+      serviceId: booking.serviceId,
+      staffId: booking.staffId,
       status: booking.status,
       startsAt: booking.startsAt,
       endsAt: booking.endsAt,
@@ -84,6 +93,71 @@ async function loadBooking(db: Database, bookingId: string) {
     link: bookingUrl(row.businessSlug, token),
   };
   return { row, data };
+}
+
+/**
+ * If the business called the booking off (not the customer), its reason and
+ * the nearest free times for the same service, so they can book again in one
+ * tap. Null when the customer cancelled it themselves.
+ */
+async function businessCancellation(
+  db: Database,
+  row: {
+    id: string;
+    serviceId: string;
+    staffId: string;
+    startsAt: Date;
+    businessSlug: string;
+  },
+) {
+  const [cancelled] = await db
+    .select({ actorType: bookingEvent.actorType, data: bookingEvent.data })
+    .from(bookingEvent)
+    .where(
+      and(
+        eq(bookingEvent.bookingId, row.id),
+        eq(bookingEvent.type, "cancelled"),
+      ),
+    )
+    .orderBy(desc(bookingEvent.at))
+    .limit(1);
+  if (cancelled?.actorType !== "owner" && cancelled?.actorType !== "staff")
+    return null;
+  const reason =
+    (cancelled.data as { reason?: string } | null)?.reason?.trim() || null;
+
+  const book = `/${row.businessSlug}/book/${row.serviceId}`;
+  const allTimes = absoluteUrl(book);
+  const biz = await getBookingBusiness(row.businessSlug);
+  const svc = biz ? await getBookableService(biz.id, row.serviceId) : null;
+  if (!biz || !svc || !svc.team.length)
+    return { reason, options: [], allTimes };
+
+  const days = await getAvailability({
+    biz,
+    svc,
+    staffId: null,
+    from: todayIn(biz.timezone),
+    days: 14,
+  });
+  const name = new Map(svc.team.map((s) => [s.id, s.displayName]));
+  const options: RebookOption[] = nearestSlots(days, row.startsAt, 3).map(
+    (slot) => {
+      // The same person if they're free then; otherwise whoever is.
+      const who = slot.staffIds.includes(row.staffId)
+        ? row.staffId
+        : slot.staffIds[0];
+      const q = new URLSearchParams({
+        staff: who,
+        start: slot.start.toISOString(),
+      });
+      return {
+        label: `${formatInstant(slot.start, biz.timezone, "day-time")} with ${name.get(who)}`,
+        href: absoluteUrl(`${book}/details?${q}`),
+      };
+    },
+  );
+  return { reason, options, allTimes };
 }
 
 type Kind = "confirmation" | "reschedule" | "reminder" | "cancellation";
@@ -132,6 +206,9 @@ export async function sendBookingEmail(
         : Math.floor(Date.now() / 1000),
   });
 
+  const byBusiness =
+    kind === "cancellation" ? await businessCancellation(db, row) : null;
+
   const content = await renderEmail(
     kind === "confirmation" ? (
       <BookingConfirmedEmail b={data} />
@@ -144,6 +221,7 @@ export async function sendBookingEmail(
         b={data}
         refundKobo={opts.refundKobo}
         keptKobo={opts.keptKobo}
+        byBusiness={byBusiness ?? undefined}
       />
     ),
   );

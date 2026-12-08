@@ -61,6 +61,7 @@ Confirmation, reminder, cancellation and staff invite emails are written with Re
 - A confirmed booking starts one run: send the confirmation (with an add-to-calendar file), sleep until 24 hours before the appointment, send the reminder. Cancelling the booking cancels the run.
 - Every send re-reads the booking first, so a cancelled or moved booking never gets a stale reminder, even if the cancellation and the timer cross.
 - A cancellation sends a calendar file with the same event ID, so calendars remove the appointment.
+- When the business cancels (not the customer), the email says sorry, gives the reason, and offers the three nearest free times for the same service as one-tap links to book them, with the same person when they're free.
 
 [`tests/integration/notifications.test.ts`](tests/integration/notifications.test.ts) runs the functions with Inngest's test engine against a real database and a fake inbox. Without Gmail configured, emails are skipped and logged.
 
