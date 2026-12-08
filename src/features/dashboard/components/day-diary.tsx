@@ -135,6 +135,7 @@ export function DayDiary({
                         <Link
                           href={hrefFor(b.id)}
                           scroll={false}
+                          data-booking-id={b.id}
                           aria-current={
                             b.id === selectedId ? "true" : undefined
                           }

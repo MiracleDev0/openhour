@@ -25,6 +25,7 @@ import { BookingSheet } from "@/features/dashboard/components/booking-sheet";
 import { DayDiary } from "@/features/dashboard/components/day-diary";
 import { DayShortcuts } from "@/features/dashboard/components/day-shortcuts";
 import { getBookingDetail, getDayBookings } from "@/features/dashboard/queries";
+import { LiveDashboard } from "@/features/realtime/live-dashboard";
 import { baseURL } from "@/server/auth";
 import { requireBusiness } from "@/server/authz";
 import { buttonVariants } from "@/ui/button";
@@ -282,6 +283,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
       </section>
 
       <DayShortcuts {...nav} />
+      <LiveDashboard businessId={ctx.businessId} />
 
       {detail ? (
         <BookingSheet closeHref={closeHref} title={detail.customerName}>

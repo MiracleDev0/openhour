@@ -72,6 +72,15 @@ The dashboard's Today view is a paper-diary day: a column per staff member, a li
 - Marking a booking completed or a no-show updates at once and rolls back with a reason if the server refuses (for example, before the appointment has started). Staff can mark only their own bookings.
 - Cancelling asks for a reason and says before anything changes whether the deposit will be refunded. An owner's cancellation refunds a paid deposit in full: it's tried straight away, and an Inngest job retries if Paystack was down.
 
+### Live, without leaking
+
+New and changed bookings show up on an open dashboard within a second or two, and a time someone just took disappears from other customers' pages while they're choosing. It runs on [Pusher Channels](https://pusher.com/channels), because Vercel functions can't hold WebSockets ([`src/server/realtime.ts`](src/server/realtime.ts)).
+
+- Events carry IDs and dates only, never names. The page refetches through the server, which checks permissions as usual, so a missed event just means the screen catches up when you next look (the dashboard also refetches when you come back to the tab).
+- Each business's dashboard has a private channel. [`/api/pusher/auth`](src/app/api/pusher/auth/route.ts) only lets in signed-in members of that business, using the business from their session, not from the request.
+- The booking page listens on a public channel that only ever says "these dates changed".
+- Events are sent after the database commits, so a screen never shows a booking that then rolls back.
+
 ## Layout
 
 ```

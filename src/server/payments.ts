@@ -10,6 +10,7 @@ import { transition } from "@/core/booking-state";
 import type { Database } from "./db";
 import { booking, bookingEvent, payment, webhookEvent } from "./db/schema";
 import { emit } from "./jobs/client";
+import { announceBooking } from "./realtime";
 import { isSignedByPaystack, type Paystack } from "./paystack";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -201,6 +202,7 @@ export async function settlePayment(
       name: "booking/confirmed",
       data: { bookingId: paidFor.bookingId },
     });
+    await announceBooking(db, paidFor.bookingId, "updated");
   }
   if (outcome !== "refund") return outcome;
   await refundPayment(db, paystack, reference);
