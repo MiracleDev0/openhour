@@ -13,6 +13,7 @@ import {
 import { db } from "@/server/db";
 import {
   booking,
+  bookingEvent,
   business,
   customer,
   organization,
@@ -180,5 +181,49 @@ describe.skipIf(!enabled)("dashboard lists against a real database", () => {
       upcoming: 1,
     });
     expect(rows[0].lastBooked?.getTime()).toBe(later.start.getTime());
+  });
+
+  it("books a walk-in without an email, and knows them next time", async () => {
+    const desk = async (startsIn: number, phone: string) => {
+      const start = new Date(Date.now() + startsIn);
+      start.setUTCSeconds(0, 0);
+      const r = await bookSlot(db, {
+        businessId,
+        staffId: ada,
+        service: { ...svc, depositKobo: 0 },
+        start,
+        customer: { name: "Bisi Ojo", email: null, phone },
+        actor: { type: "owner", id: ownerId },
+        status: "confirmed",
+        manageTokenHash: randomUUID(),
+        idempotencyKey: randomUUID(),
+        source: { via: "dashboard", channel: "walk-in" },
+      });
+      if (!r.ok) throw new Error("couldn't book");
+      return r.bookingId;
+    };
+    const first = await desk(20 * DAY, "0803 555 0101");
+    // Same name, same number written differently: the same person.
+    const again = await desk(21 * DAY, "08035550101");
+    // Same name, another number: someone else.
+    const other = await desk(22 * DAY, "0809 000 0000");
+
+    const people = await db
+      .select({ id: booking.customerId, email: customer.email })
+      .from(booking)
+      .innerJoin(customer, eq(customer.id, booking.customerId))
+      .where(inArray(booking.id, [first, again, other]));
+    const ids = new Set(people.map((p) => p.id));
+    expect(ids.size).toBe(2);
+    expect(people.every((p) => p.email === null)).toBe(true);
+
+    const [created] = await db
+      .select({
+        actorType: bookingEvent.actorType,
+        actorId: bookingEvent.actorId,
+      })
+      .from(bookingEvent)
+      .where(eq(bookingEvent.bookingId, first));
+    expect(created).toEqual({ actorType: "owner", actorId: ownerId });
   });
 });

@@ -145,36 +145,50 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             {expected ? ` · ${formatNaira(expected)} expected` : ""}
           </p>
         </div>
-        <nav aria-label="Days" className="flex items-center gap-1">
-          <Link
-            href={nav.prevHref}
-            scroll={false}
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
-            aria-keyshortcuts="K"
-            data-shortcut="prev"
-          >
-            ← Previous<span className="sr-only"> day</span>
-          </Link>
-          {isToday ? null : (
+        <div className="flex flex-wrap items-center gap-3">
+          {day >= today ? (
             <Link
-              href={nav.todayHref}
+              href={
+                day === today ? "/dashboard/new" : `/dashboard/new?date=${day}`
+              }
+              className={buttonVariants({ size: "sm" })}
+              aria-keyshortcuts="N"
+              data-shortcut="new"
+            >
+              New booking
+            </Link>
+          ) : null}
+          <nav aria-label="Days" className="flex items-center gap-1">
+            <Link
+              href={nav.prevHref}
               scroll={false}
               className={buttonVariants({ variant: "secondary", size: "sm" })}
-              aria-keyshortcuts="T"
+              aria-keyshortcuts="K"
+              data-shortcut="prev"
             >
-              Today
+              ← Previous<span className="sr-only"> day</span>
             </Link>
-          )}
-          <Link
-            href={nav.nextHref}
-            scroll={false}
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
-            aria-keyshortcuts="J"
-            data-shortcut="next"
-          >
-            Next<span className="sr-only"> day</span> →
-          </Link>
-        </nav>
+            {isToday ? null : (
+              <Link
+                href={nav.todayHref}
+                scroll={false}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+                aria-keyshortcuts="T"
+              >
+                Today
+              </Link>
+            )}
+            <Link
+              href={nav.nextHref}
+              scroll={false}
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+              aria-keyshortcuts="J"
+              data-shortcut="next"
+            >
+              Next<span className="sr-only"> day</span> →
+            </Link>
+          </nav>
+        </div>
       </header>
 
       {pendingStep ? (

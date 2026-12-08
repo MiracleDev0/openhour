@@ -232,7 +232,8 @@ export const customer = pgTable(
       .notNull()
       .references(() => business.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    email: text("email").notNull(),
+    // Optional: someone booked at the desk or by phone may not give one.
+    email: text("email"),
     phone: text("phone").notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -20,6 +20,20 @@ describe("describeEvent", () => {
     );
   });
 
+  it("says who added a walk-in or phone booking", () => {
+    const desk = (channel: string) =>
+      entry({
+        toStatus: "confirmed",
+        actorType: "staff",
+        actorName: "Ada Okafor",
+        data: { via: "dashboard", channel },
+      });
+    expect(describeEvent(desk("walk-in"))).toBe("Walk-in, added by Ada Okafor");
+    expect(describeEvent(desk("phone"))).toBe(
+      "Phone booking, added by Ada Okafor",
+    );
+  });
+
   it("names who cancelled and why", () => {
     expect(
       describeEvent(

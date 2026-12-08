@@ -13,6 +13,7 @@ const KEYS: [string, string][] = [
   ["T", "Today"],
   ["C", "Calendar"],
   ["B", "Bookings"],
+  ["N", "New booking"],
   ["J", "Next day or week"],
   ["K", "Previous day or week"],
   ["/", "Search bookings"],
@@ -63,6 +64,10 @@ export function Shortcuts() {
           return go("/dashboard/calendar");
         case "b":
           return go("/dashboard/bookings");
+        case "n":
+          // The page's own button knows its day; otherwise start fresh.
+          if (marked("new")) return press("new");
+          return go("/dashboard/new");
         case "j":
           return press("next");
         case "k":

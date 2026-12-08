@@ -117,32 +117,42 @@ async function Week({ searchParams }: Pick<Props, "searchParams">) {
             {expected ? ` · ${formatNaira(expected)} expected` : ""}
           </p>
         </div>
-        <nav aria-label="Weeks" className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-3">
           <Link
-            href={here({ week: addDays(monday, -7) })}
-            data-shortcut="prev"
-            aria-keyshortcuts="K"
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
+            href={`/dashboard/new?staff=${person.id}`}
+            className={buttonVariants({ size: "sm" })}
+            aria-keyshortcuts="N"
+            data-shortcut="new"
           >
-            ← Previous<span className="sr-only"> week</span>
+            New booking
           </Link>
-          {monday === thisMonday ? null : (
+          <nav aria-label="Weeks" className="flex items-center gap-1">
             <Link
-              href={here({ week: undefined })}
+              href={here({ week: addDays(monday, -7) })}
+              data-shortcut="prev"
+              aria-keyshortcuts="K"
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
-              This week
+              ← Previous<span className="sr-only"> week</span>
             </Link>
-          )}
-          <Link
-            href={here({ week: addDays(monday, 7) })}
-            data-shortcut="next"
-            aria-keyshortcuts="J"
-            className={buttonVariants({ variant: "secondary", size: "sm" })}
-          >
-            Next<span className="sr-only"> week</span> →
-          </Link>
-        </nav>
+            {monday === thisMonday ? null : (
+              <Link
+                href={here({ week: undefined })}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                This week
+              </Link>
+            )}
+            <Link
+              href={here({ week: addDays(monday, 7) })}
+              data-shortcut="next"
+              aria-keyshortcuts="J"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Next<span className="sr-only"> week</span> →
+            </Link>
+          </nav>
+        </div>
       </header>
 
       {team.length > 1 ? (

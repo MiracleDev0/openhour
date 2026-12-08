@@ -45,6 +45,8 @@ export function describeEvent(e: HistoryEntry): string {
 
   switch (e.type) {
     case "created":
+      if (field(e.data, "via") === "dashboard")
+        return `${field(e.data, "channel") === "phone" ? "Phone booking" : "Walk-in"}, added by ${who(e)}`;
       return e.toStatus === "held"
         ? "Booked online; time held while they pay the deposit"
         : "Booked online";
