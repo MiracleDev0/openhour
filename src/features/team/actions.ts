@@ -211,7 +211,13 @@ export async function acceptInvite(token: string): Promise<{ error?: string }> {
     const claimed = await tx
       .update(staff)
       .set({ userId: ctx.user.id })
-      .where(and(eq(staff.id, invite.staffId), isNull(staff.userId)))
+      .where(
+        and(
+          eq(staff.id, invite.staffId),
+          isNull(staff.userId),
+          isNull(staff.leftAt),
+        ),
+      )
       .returning({ id: staff.id });
     if (!claimed.length) return false;
     await tx

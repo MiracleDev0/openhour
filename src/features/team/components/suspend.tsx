@@ -117,15 +117,18 @@ export function CoverPlan({
   plan,
   name,
   zone,
+  when = "in this period",
 }: {
   plan: CoverStep[];
   name: string;
   zone: string;
+  /** Which bookings these are, as in "bookings in this period". */
+  when?: string;
 }) {
   if (!plan.length)
     return (
       <p className="text-sm text-ink-2">
-        {name} has no bookings in this period.
+        {name} has no bookings {when}.
       </p>
     );
   const moving = plan.filter((s) => s.to).length;
@@ -133,9 +136,9 @@ export function CoverPlan({
     <>
       <p className="text-sm text-ink-2">
         {moving === plan.length
-          ? `All ${plan.length} of ${name}'s bookings in this period move to a colleague at the same time. Each customer gets an email saying who they'll see.`
+          ? `All ${plan.length} of ${name}'s bookings ${when} move to a colleague at the same time. Each customer gets an email saying who they'll see.`
           : moving
-            ? `${moving} of ${name}'s ${plan.length} bookings move to a colleague at the same time. No one is free for the rest, so they're cancelled: those customers get an apology email with other times to book, and any deposit back.`
+            ? `${moving} of ${name}'s ${plan.length} bookings ${when} move to a colleague at the same time. No one is free for the rest, so they're cancelled: those customers get an apology email with other times to book, and any deposit back.`
             : `No one else is free at the times of ${name}'s ${plan.length === 1 ? "booking" : `${plan.length} bookings`}, so ${plan.length === 1 ? "it's" : "they're"} cancelled. Each customer gets an apology email with other times to book, and any deposit back.`}
       </p>
       <ul className="mt-4 divide-y divide-rule-2 rounded-md border border-rule bg-surface">

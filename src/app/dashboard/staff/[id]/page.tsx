@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { can, canManagePerson, canSuspend } from "@/core/permissions";
 import { hasEnded, isSuspendedAt, suspensionOf } from "@/core/suspension";
@@ -29,7 +30,7 @@ import {
   SuspensionStatus,
 } from "@/features/team/components/suspend";
 import { requirePermissionPage } from "@/server/authz";
-import { Button } from "@/ui/button";
+import { Button, buttonVariants } from "@/ui/button";
 
 export const metadata: Metadata = { title: "Staff member" };
 
@@ -218,6 +219,21 @@ async function StaffMember({
             ) : (
               <SuspendDatesForm staffId={person.id} today={todayIn(zone)} />
             )}
+          </Section>
+        ) : null}
+
+        {canSuspend(actor, member) ? (
+          <Section
+            id="remove-title"
+            title="Remove from team"
+            description={`If ${person.displayName} has left. You'll see what happens to their upcoming bookings before anything changes.`}
+          >
+            <Link
+              href={`/dashboard/staff/${person.id}/remove`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Remove {person.displayName}…
+            </Link>
           </Section>
         ) : null}
       </div>

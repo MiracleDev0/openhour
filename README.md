@@ -94,6 +94,16 @@ The owner can suspend a manager or staff member, and a manager can suspend staff
   - A moved customer gets an "Updated" email with the new person and a calendar update.
   - Anything that can't move is cancelled with the apology email, which offers the nearest free times and refunds any deposit.
 
+### Removing someone who has left
+
+Removing someone follows the same rule as suspending: managers and staff, never the owner or yourself. It archives the person rather than deleting them, so past bookings, history and reports still show who did the work.
+
+- **What changes.** `staff.left_at` is set, the person stops taking bookings, and their sign-in and any waiting invite end. They move to a Former staff list.
+- **Their bookings.** Upcoming bookings go through the same review and the same move-or-cancel step as a suspension.
+- **Deleting outright** is only offered for someone no one has ever booked, such as a profile added by mistake. The booking foreign key (`on delete restrict`) enforces this in the database too.
+
+**Time off** uses the same step. If the days you pick cover existing bookings, the first submit saves nothing and lists what will happen to each booking. Submitting the same days again adds the time off and moves or cancels them.
+
 ### Customers change their own bookings
 
 The link in every email is the customer's own page for the booking. Before the business's free-cancellation window (24 hours by default, set in plain words in Settings) they can move it to another free time with the same person, or cancel it and get a paid deposit back in full. Inside the window they can still cancel, but the deposit is kept, and the page says so before they confirm. The rules live in one pure function ([`src/core/cancellation.ts`](src/core/cancellation.ts)) and are checked again on the server with the server's clock.
