@@ -184,8 +184,11 @@ test("the owner makes someone a manager, who runs the team but not the business"
     /^Customers/,
     /^Staff and hours/,
   ]);
-  // In the side menu, which is folded away on a phone.
-  await expect(kemi.getByText(/Kemi Adeyemi · Manager/)).toBeAttached();
+  // Under the business name on a phone, at the foot of the side menu on a
+  // wide screen: one of the two shows at every size.
+  await expect(
+    kemi.getByText(/Kemi Adeyemi · Manager/).filter({ visible: true }),
+  ).toHaveCount(1);
   for (const owners of ["/dashboard/services", "/dashboard/settings"]) {
     await kemi.goto(owners);
     await expect(kemi).toHaveURL(/\/dashboard$/);
