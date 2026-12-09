@@ -1,0 +1,9 @@
+User-Agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /onboarding
+Disallow: /invite/
+Disallow: /paused
+Disallow: /sign-in
+Disallow: /sign-up
