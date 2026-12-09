@@ -24,6 +24,21 @@ import { CopyButton } from "@/ui/copy-button";
 
 export const metadata: Metadata = { title: "Settings" };
 
+/** Switches off every control in a form, for the demo. */
+function Lock({
+  locked,
+  children,
+}: {
+  locked: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <fieldset disabled={locked} className="min-w-0">
+      {children}
+    </fieldset>
+  );
+}
+
 async function Settings() {
   const ctx = await requirePermissionPage("business.settings");
   const [settings, previous] = await Promise.all([
@@ -36,8 +51,20 @@ async function Settings() {
   const fullLink = new URL(`/${settings.slug}`, baseURL).toString();
   const suggestion = slugify(settings.name);
 
+  // Visitors share the demo: they can look, but not change the business.
+  const locked = ctx.isDemo;
+
   return (
     <div className="space-y-10">
+      {locked ? (
+        <p
+          role="note"
+          className="rounded-sm border border-held/40 bg-held-tint px-3 py-2 text-sm"
+        >
+          This is a demo business, so its settings can&apos;t be changed.
+          Everything else here works.
+        </p>
+      ) : null}
       <section aria-labelledby="rules-title">
         <h2 id="rules-title" className="font-display text-xl">
           Booking rules
@@ -45,7 +72,9 @@ async function Settings() {
         <p className="mt-1 mb-5 text-sm text-ink-2">
           These apply to every booking made on your page.
         </p>
-        <PoliciesForm initial={settings} />
+        <Lock locked={locked}>
+          <PoliciesForm initial={settings} />
+        </Lock>
       </section>
       <section
         aria-labelledby="details-title"
@@ -57,11 +86,13 @@ async function Settings() {
         <p className="mt-1 mb-5 text-sm text-ink-2">
           Shown on your booking page.
         </p>
-        <BusinessProfileForm
-          initial={settings}
-          zones={timeZoneOptions()}
-          link={link}
-        />
+        <Lock locked={locked}>
+          <BusinessProfileForm
+            initial={settings}
+            zones={timeZoneOptions()}
+            link={link}
+          />
+        </Lock>
       </section>
       <section
         aria-labelledby="link-title"
@@ -101,12 +132,14 @@ async function Settings() {
             </p>
           </div>
         </div>
-        <BookingLinkForm
-          host={host}
-          slug={settings.slug}
-          suggestion={suggestion !== settings.slug ? suggestion : null}
-          previous={previous.filter((p) => p !== settings.slug)}
-        />
+        <Lock locked={locked}>
+          <BookingLinkForm
+            host={host}
+            slug={settings.slug}
+            suggestion={suggestion !== settings.slug ? suggestion : null}
+            previous={previous.filter((p) => p !== settings.slug)}
+          />
+        </Lock>
       </section>
       <section
         aria-labelledby="emails-title"
@@ -119,7 +152,9 @@ async function Settings() {
           Customers and your staff are always emailed about their own bookings.
           This is just your copy.
         </p>
-        <EmailCopiesForm initial={settings.ownerEmailCopies} />
+        <Lock locked={locked}>
+          <EmailCopiesForm initial={settings.ownerEmailCopies} />
+        </Lock>
       </section>
     </div>
   );

@@ -85,6 +85,11 @@ export const business = pgTable(
      * team gets. Bookings with the owner themselves are always emailed.
      */
     ownerEmailCopies: boolean("owner_email_copies").notNull().default(true),
+    /**
+     * A sample business for visitors to try. Reset every night; its team
+     * isn't emailed, and payments only ever use Paystack's test mode.
+     */
+    isDemo: boolean("is_demo").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -324,6 +329,11 @@ export const booking = pgTable(
     priceKobo: integer("price_kobo").notNull(),
     depositKobo: integer("deposit_kobo").notNull().default(0),
     /** SHA-256 of the private link token; the token itself is never stored. */
+    /**
+     * Whether the customer is emailed about this booking. Off for demo
+     * bookings past the day's limits, so the demo can't be used to spam.
+     */
+    emailCustomer: boolean("email_customer").notNull().default(true),
     manageTokenHash: text("manage_token_hash").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     notes: text("notes"),

@@ -80,6 +80,8 @@ async function loadBooking(db: Database, bookingId: string) {
       businessPhone: business.phone,
       businessAddress: business.address,
       timezone: business.timezone,
+      isDemo: business.isDemo,
+      emailCustomer: booking.emailCustomer,
     })
     .from(booking)
     .innerJoin(service, eq(service.id, booking.serviceId))
@@ -99,6 +101,7 @@ async function loadBooking(db: Database, bookingId: string) {
     ...row,
     depositPaid: !!paid,
     link: bookingUrl(row.businessSlug, token),
+    demo: row.isDemo,
   };
   return { row, data };
 }
@@ -192,6 +195,9 @@ export async function sendBookingEmail(
   const { row, data } = loaded;
   // Booked at the desk without an email: there's no one to write to.
   if (!row.customerEmail) return null;
+  // Demo bookings: only those within the day's email caps, and no reminders.
+  if (!row.emailCustomer) return null;
+  if (row.isDemo && kind === "reminder") return null;
 
   const wanted = kind === "cancellation" ? "cancelled" : "confirmed";
   if (row.status !== wanted) return null;
@@ -255,7 +261,7 @@ export async function sendBookingEmail(
     reminder: "Reminder",
     cancellation: "Cancelled",
   }[kind];
-  const subject = `${prefix}: ${data.serviceName} at ${data.businessName}, ${formatInstant(data.startsAt, data.timezone, "day-time")}`;
+  const subject = `${row.isDemo ? "Demo: " : ""}${prefix}: ${data.serviceName} at ${data.businessName}, ${formatInstant(data.startsAt, data.timezone, "day-time")}`;
 
   const { sent } = await mailer.send({
     to: row.customerEmail,
@@ -304,6 +310,8 @@ export async function sendTeamBookingEmails(
   const loaded = await loadBooking(db, bookingId);
   if (!loaded) return null;
   const { row, data } = loaded;
+  // The demo's team are sample people with no real inboxes.
+  if (row.isDemo) return { sent: 0 };
   // Only if it's still as the email describes it.
   if (row.status !== (kind === "cancelled" ? "cancelled" : "confirmed"))
     return null;

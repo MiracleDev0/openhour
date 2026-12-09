@@ -46,6 +46,8 @@ export type BookingEmailData = {
   depositPaid: boolean;
   /** The customer's private booking page. */
   link: string;
+  /** A sample business in the OpenHour demo. */
+  demo?: boolean;
 };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0];
@@ -54,10 +56,12 @@ function Layout({
   preview,
   children,
   footer,
+  demo,
 }: {
   preview: string;
   children: ReactNode;
   footer: string;
+  demo?: boolean;
 }) {
   return (
     <Html lang="en">
@@ -73,6 +77,23 @@ function Layout({
         }}
       >
         <Container style={{ maxWidth: 520, padding: "0 20px" }}>
+          {demo ? (
+            <Text
+              style={{
+                backgroundColor: color.surface,
+                border: `1px solid ${color.rule}`,
+                borderRadius: 4,
+                color: color.ink2,
+                fontSize: 13,
+                lineHeight: "18px",
+                margin: "0 0 16px",
+                padding: "8px 12px",
+              }}
+            >
+              This is from the OpenHour demo. The business is a sample and no
+              appointment was really made.
+            </Text>
+          ) : null}
           {children}
           <Hr style={{ borderColor: color.rule, margin: "28px 0 12px" }} />
           <Text style={{ color: color.ink2, fontSize: 12, lineHeight: "18px" }}>
@@ -180,7 +201,11 @@ export function BookingConfirmedEmail({
 }) {
   const when = `${formatInstant(b.startsAt, b.timezone, "long")} at ${formatInstant(b.startsAt, b.timezone)}`;
   return (
-    <Layout preview={`${b.serviceName} on ${when}`} footer={footerFor(b)}>
+    <Layout
+      preview={`${b.serviceName} on ${when}`}
+      footer={footerFor(b)}
+      demo={b.demo}
+    >
       <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
         {reassignedFrom
           ? "Booking updated"
@@ -218,6 +243,7 @@ export function BookingReminderEmail({ b }: { b: BookingEmailData }) {
     <Layout
       preview={`${b.serviceName} at ${time}, ${formatInstant(b.startsAt, b.timezone, "long")}`}
       footer={footerFor(b)}
+      demo={b.demo}
     >
       <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
         Reminder
@@ -277,6 +303,7 @@ export function BookingCancelledEmail({
           : `Your ${b.serviceName} booking with ${b.businessName} is cancelled`
       }
       footer={footerFor(b)}
+      demo={b.demo}
     >
       <Text style={{ ...label, color: color.held, fontWeight: 600 }}>
         Cancelled

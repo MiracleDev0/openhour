@@ -16,7 +16,7 @@ import {
 } from "@/core/suspension";
 import { auth } from "./auth";
 import { db } from "./db";
-import { member, organization, staff } from "./db/schema";
+import { business, member, organization, staff } from "./db/schema";
 
 export type { Role };
 
@@ -29,7 +29,19 @@ export type BusinessContext = {
   role: Role;
   /** Their staff profile's suspension, if any (it may be over or not begun). */
   suspension: Suspension | null;
+  /** A sample business visitors share (see DEMO_LOCKED). */
+  isDemo: boolean;
 };
+
+/**
+ * What visitors to a demo business can't change: everyone shares the demo
+ * owner's account, and invites would email strangers.
+ */
+export const DEMO_LOCKED: readonly Permission[] = [
+  "business.settings",
+  "team.invite",
+  "team.roles",
+];
 
 /**
  * The signed-in user and the business they're working in, or null. The
@@ -58,9 +70,11 @@ export const getBusinessContext = cache(
         slug: organization.slug,
         suspendedFrom: staff.suspendedFrom,
         suspendedUntil: staff.suspendedUntil,
+        isDemo: business.isDemo,
       })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
+      .leftJoin(business, eq(business.id, member.organizationId))
       .leftJoin(
         staff,
         and(
@@ -82,6 +96,7 @@ export const getBusinessContext = cache(
       slug: membership.slug,
       role: roleFromMember(membership.role),
       suspension: suspensionOf(membership),
+      isDemo: membership.isDemo ?? false,
     };
   },
 );
@@ -114,6 +129,8 @@ export async function requirePermission(
   permission: Permission,
 ): Promise<BusinessContext> {
   const ctx = await requireBusiness();
+  if (ctx.isDemo && DEMO_LOCKED.includes(permission))
+    throw new NotAllowedError("That can't be changed in the demo.");
   if (!can(ctx.role, permission))
     throw new NotAllowedError(
       permission === "team.manage" || permission === "team.invite"

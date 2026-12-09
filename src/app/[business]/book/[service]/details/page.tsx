@@ -122,6 +122,19 @@ async function Details({ params, searchParams }: Props) {
         </dd>
       </dl>
 
+      {biz.isDemo && svc.depositKobo > 0 ? (
+        <div className="mb-6 rounded-md border border-rule bg-surface p-4 text-sm">
+          <p className="font-medium">This is a demo, so no real money moves.</p>
+          <p className="mt-1 text-ink-2">
+            On the payment page, use the test card{" "}
+            <span className="tabular">4084 0840 8408 4081</span>, any future
+            expiry date, CVV <span className="tabular">408</span>, PIN{" "}
+            <span className="tabular">0000</span> and OTP{" "}
+            <span className="tabular">123456</span>.
+          </p>
+        </div>
+      ) : null}
+
       {slot ? (
         <DetailsForm
           // A different time is a fresh form, not the last one's result.

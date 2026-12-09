@@ -92,6 +92,13 @@
       "when": 1796815041742,
       "tag": "0012_decided-by-role",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796818920460,
+      "tag": "0013_demo-mode",
+      "breakpoints": true
     }
   ]
 }

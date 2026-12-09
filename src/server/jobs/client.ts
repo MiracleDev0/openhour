@@ -54,6 +54,10 @@ export type StaffInvited = {
   /** The invite link itself never leaves our database. */
   data: { staffId: string };
 };
+export type DemoResetRequested = {
+  name: "demo/reset";
+  data: Record<string, never>;
+};
 export type AppEvent =
   | BookingHeld
   | BookingConfirmed
@@ -61,6 +65,7 @@ export type AppEvent =
   | BookingRescheduled
   | BookingReassigned
   | BookingForTeam
+  | DemoResetRequested
   | StaffInvited;
 
 /**

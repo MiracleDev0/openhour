@@ -78,6 +78,12 @@ function Summary({ b, accent }: { b: BookingByToken; accent: string }) {
             {b.customerEmail}
           </span>
         ) : null}
+        {b.isDemo && !b.emailCustomer ? (
+          <span className="mt-1 block text-sm text-ink-2">
+            No emails for this booking: the demo sends only a few a day to each
+            person.
+          </span>
+        ) : null}
       </dd>
     </dl>
   );
@@ -331,7 +337,7 @@ async function Booking({ params, searchParams }: Props) {
         }
       >
         <p className="mt-2 text-ink-2">
-          {moved
+          {moved && b.emailCustomer
             ? "We've emailed you the new time, with a calendar update."
             : "Save this page or take a screenshot. It's your record of the booking."}
         </p>

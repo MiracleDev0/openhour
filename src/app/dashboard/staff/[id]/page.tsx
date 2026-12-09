@@ -135,12 +135,20 @@ async function StaffMember({
           title="Signing in"
           description="Staff who sign in see their own day. Managers see everyone's day and look after the team. Only the owner changes services, prices and settings."
         >
-          <StaffAccess
-            person={{ ...person, role: member.role }}
-            me={ctx.user.id}
-            zone={zone}
-            canSetRoles={can(ctx.role, "team.roles")}
-          />
+          {ctx.isDemo ? (
+            <p className="text-sm text-ink-2">
+              Invites and roles are switched off in the demo, so nobody gets an
+              email. In your own business, this is where you invite someone and
+              choose whether they&apos;re a manager.
+            </p>
+          ) : (
+            <StaffAccess
+              person={{ ...person, role: member.role }}
+              me={ctx.user.id}
+              zone={zone}
+              canSetRoles={can(ctx.role, "team.roles")}
+            />
+          )}
         </Section>
 
         <Section

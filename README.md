@@ -30,6 +30,7 @@ Open http://localhost:3000. The design system is at `/styleguide`.
 | `pnpm test:e2e`                                      | End-to-end and accessibility tests (Playwright + axe) against a production build. Run `pnpm build` first. |
 | `pnpm db:generate`                                   | Create a SQL migration from schema changes in `src/server/db/schema`                                      |
 | `pnpm db:migrate`                                    | Apply committed migrations. Production deploys run this before building.                                  |
+| `pnpm demo:reset`                                    | Rebuild the demo businesses (below) in the database in `DATABASE_URL`                                     |
 
 ## No double bookings
 
@@ -136,6 +137,15 @@ New and changed bookings show up on an open dashboard within a second or two, an
 - Each business's dashboard has a private channel. [`/api/pusher/auth`](src/app/api/pusher/auth/route.ts) only lets in signed-in members of that business, using the business from their session, not from the request.
 - The booking page listens on a public channel that only ever says "these dates changed".
 - Events are sent after the database commits, so a screen never shows a booking that then rolls back.
+
+## The demo
+
+The landing page has four sample businesses to try without signing up: Toye Glam (makeup), Grace Line (fashion design and fittings), Edge & Fade (barbers) and Restore Physio. Each has an owner, a manager and three staff, a week of hours with a day off here and there, and three weeks of past bookings and two weeks ahead, so the dashboard looks like a real one ([`src/features/demo`](src/features/demo)).
+
+- **Book as a customer** opens the business's booking page. Deposits go through Paystack's test card (shown on the page), and payment is refused for a demo business unless the server has a test key.
+- **Open the dashboard** signs the visitor in as the sample owner. The accounts are on `example.com`, with a password derived from the server secret, so no one can sign in to them any other way. Settings, invites and roles are locked; bookings can be added, moved and cancelled freely.
+- Visitors get real emails at the address they give, labelled as a demo: at most 5 a day to one address, 7 a day from one visitor (by hashed IP address) and 100 a day across the demo ([`src/core/demo-caps.ts`](src/core/demo-caps.ts)). Past the caps, the booking still goes through and the confirmation page says no email was sent. Reminders and team emails are never sent for the demo.
+- Everything is wiped and rebuilt at 3am Lagos time by an Inngest job, in one transaction, so a visitor never sees it half-built. Send a `demo/reset` event to rebuild it sooner.
 
 ## Layout
 
