@@ -39,6 +39,15 @@ export async function expectAccessible(page: Page) {
 export const uniqueSuffix = () =>
   `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
+/**
+ * A row in a dashboard list: the table's row on wider screens, or the card
+ * that stands in for it on phones.
+ */
+export const listRow = (page: Page, name: RegExp) =>
+  page
+    .getByRole("row", { name })
+    .or(page.getByRole("listitem").filter({ hasText: name }));
+
 /** Signs up a new owner and takes the quickest path through onboarding. */
 export async function onboardedOwner(page: Page) {
   const suffix = uniqueSuffix();

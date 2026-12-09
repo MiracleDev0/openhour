@@ -6,6 +6,7 @@ import {
   field,
   fillDetails,
   heading,
+  listRow,
   onboardedOwner,
 } from "./helpers";
 
@@ -97,15 +98,15 @@ test("the owner opens a booking from the diary and cancels it", async ({
   await page.keyboard.press("b");
   await expect(heading(page, "Bookings")).toBeVisible();
   await page.getByRole("link", { name: "Cancelled", exact: true }).click();
-  const row = page.getByRole("row", { name: /Tolu Bello/ });
+  const row = listRow(page, /Tolu Bello/);
   await expect(row).toContainText("Stylist is ill");
   await expect(row).toContainText("Ada Okafor");
   await expectAccessible(page);
 
   // The customer's record counts it.
   await page.goto("/dashboard/customers");
-  const customerRow = page.getByRole("row", { name: /Tolu Bello/ });
-  await expect(customerRow.getByRole("cell").nth(4)).toHaveText("1");
+  const customerRow = listRow(page, /Tolu Bello/);
+  await expect(customerRow.locator('[data-col="cancelled"]')).toHaveText("1");
 
   // Search is by name; emptying the box brings everyone back.
   const search = page.getByRole("searchbox", { name: "Search by name" });
@@ -120,7 +121,10 @@ test("the owner opens a booking from the diary and cancels it", async ({
   await customerRow.getByRole("link", { name: "Tolu Bello" }).click();
   await expect(heading(page, "Tolu Bello")).toBeVisible();
   await expect(
-    page.getByText("0 visits · 0 no-shows · 1 cancelled"),
+    page
+      .getByText("0 visits · 0 no-shows · 1 cancelled")
+      // The customer list it came from stays in the page, hidden.
+      .filter({ visible: true }),
   ).toBeVisible();
   await expectAccessible(page);
 
