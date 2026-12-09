@@ -138,6 +138,17 @@ The race test, from `pnpm test:integration booking-race`:
 ✓ keeps one customer record per email, whatever the capitals
 ```
 
+## Performance
+
+Lighthouse on the live site, mobile, December 2026:
+
+| Page                                                         | Performance | Accessibility | Best practices |
+| ------------------------------------------------------------ | ----------- | ------------- | -------------- |
+| [A booking page](https://openhour-nine.vercel.app/toye-glam) | 96–100      | 100           | 100            |
+| [Landing page](https://openhour-nine.vercel.app)             | 97–99       | 100           | 100            |
+
+Public pages read from a cache that the business's own changes clear, and only the Latin font files are preloaded (63 KB).
+
 ## Trade-offs and what's next
 
 - **Free tiers throughout.** Neon suspends an idle database, so the first request after a quiet spell is slower; Gmail limits sending to a few hundred emails a day. Both are fine for a demo and would be the first things to pay for.
