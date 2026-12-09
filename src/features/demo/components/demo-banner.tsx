@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { getBookingBusiness } from "@/features/booking/queries";
+import { getPublicBusiness } from "@/features/business/queries";
 
 /** On a demo business's public pages: it's pretend, and nothing is charged. */
 export async function PublicDemoBanner({ slug }: { slug: string }) {
-  const biz = await getBookingBusiness(slug);
+  // Cached with the business page, so it arrives with the page, not after it.
+  const biz = await getPublicBusiness(slug);
   if (!biz?.isDemo) return null;
   return (
     <p

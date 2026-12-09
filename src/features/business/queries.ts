@@ -129,6 +129,7 @@ export async function getPublicBusiness(slug: string) {
       about: business.about,
       address: business.address,
       phone: business.phone,
+      isDemo: business.isDemo,
     })
     .from(organization)
     .innerJoin(business, eq(business.id, organization.id))
