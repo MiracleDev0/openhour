@@ -4,7 +4,12 @@ import { canManagePerson, ROLE_LABEL } from "@/core/permissions";
 import { Suspense } from "react";
 import { summarizeHours } from "@/core/hours";
 import { hasEnded, isSuspendedAt, suspensionOf } from "@/core/suspension";
-import { listServices, listStaff } from "@/features/business/queries";
+import { formatInstant } from "@/core/time";
+import {
+  getBusinessSettings,
+  listServices,
+  listStaff,
+} from "@/features/business/queries";
 import {
   PageHeader,
   PageSkeleton,
@@ -15,15 +20,40 @@ import { buttonVariants } from "@/ui/button";
 
 export const metadata: Metadata = { title: "Staff and hours" };
 
-async function Staff() {
+const one = (v: string | string[] | undefined) =>
+  (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** What just happened, from the redirect after removing or deleting someone. */
+function doneNote(q: Record<string, string | string[] | undefined>) {
+  const deleted = one(q.deleted);
+  if (deleted) return `${deleted} was deleted.`;
+  const removed = one(q.removed);
+  if (!removed) return null;
+  const n = (k: number) => (k === 1 ? "1 booking" : `${k} bookings`);
+  const moved = Number(one(q.moved)) || 0;
+  const cancelled = Number(one(q.cancelled)) || 0;
+  return [
+    `${removed} was removed from the team.`,
+    moved ? `${n(moved)} moved to a colleague.` : "",
+    cancelled ? `${n(cancelled)} cancelled, with an apology email.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function Staff({ searchParams }: PageProps<"/dashboard/staff">) {
   const ctx = await requirePermissionPage("team.manage");
-  const [team, services, invited] = await Promise.all([
-    listStaff(ctx.businessId),
+  const done = doneNote(await searchParams);
+  const [everyone, services, invited] = await Promise.all([
+    listStaff(ctx.businessId, { includeFormer: true }),
     listServices(ctx.businessId),
     pendingInviteStaffIds(ctx.businessId),
   ]);
   const serviceNames = new Map(services.map((s) => [s.id, s.name]));
   const now = new Date();
+  const team = everyone.filter((s) => !s.leftAt);
+  const former = everyone.filter((s) => s.leftAt);
+  const zone = (await getBusinessSettings(ctx.businessId))?.timezone;
 
   return (
     <div className="max-w-3xl">
@@ -36,6 +66,14 @@ async function Staff() {
           </Link>
         }
       />
+      {done ? (
+        <p
+          role="status"
+          className="mb-6 rounded-sm border border-ledger/30 bg-ledger-tint px-3 py-2 text-sm"
+        >
+          {done}
+        </p>
+      ) : null}
       <ul className="divide-y divide-rule-2 rounded-md border border-rule bg-surface">
         {team.map((s) => {
           const offers = s.serviceIds
@@ -109,14 +147,40 @@ async function Staff() {
           );
         })}
       </ul>
+
+      {former.length ? (
+        <section aria-labelledby="former-title" className="mt-10">
+          <h2 id="former-title" className="font-display text-xl">
+            Former staff
+          </h2>
+          <p className="mt-1 text-sm text-ink-2">
+            Kept so past bookings still show who did them.
+          </p>
+          <ul className="mt-4 divide-y divide-rule-2 rounded-md border border-rule bg-surface">
+            {former.map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-3"
+              >
+                <span className="break-words text-ink-2">{s.displayName}</span>
+                {zone ? (
+                  <span className="text-xs text-ink-2">
+                    Left {formatInstant(s.leftAt!, zone, "long")}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-export default function StaffPage() {
+export default function StaffPage(props: PageProps<"/dashboard/staff">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Staff />
+      <Staff {...props} />
     </Suspense>
   );
 }

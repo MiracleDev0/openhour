@@ -3,12 +3,13 @@
 // Owner-only changes made from the dashboard's setup screens. Every action
 // checks the owner's session first, and every id that comes from the page is
 // checked against their business before anything is written.
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { defaultWeeklyHours, isOpenAnyDay, toRules } from "@/core/hours";
 import { checkSlug } from "@/core/slug";
-import { todayIn, wholeDaysToPeriod } from "@/core/time";
+import { formatInstant, todayIn, wholeDaysToPeriod } from "@/core/time";
+import { applyCover, planCover } from "@/features/team/cover";
 import {
   fieldErrors,
   formText,
@@ -53,7 +54,13 @@ async function ownStaffIds(businessId: string, ids: string[]) {
   const rows = await db
     .select({ id: staff.id })
     .from(staff)
-    .where(and(eq(staff.businessId, businessId), inArray(staff.id, valid)));
+    .where(
+      and(
+        eq(staff.businessId, businessId),
+        inArray(staff.id, valid),
+        isNull(staff.leftAt),
+      ),
+    );
   return rows.map((r) => r.id);
 }
 
@@ -293,11 +300,26 @@ export async function saveStaffHours(
 
 type TimeOffValues = { from: string; to: string; reason: string };
 
+/**
+ * Time off can land on bookings. The first submit then saves nothing and
+ * returns what would happen to each; submitting the same days again
+ * (reviewed matches) adds it and moves or cancels them.
+ */
+export type TimeOffState = FormState<TimeOffValues> & {
+  review?: {
+    /** The days reviewed, so changing them asks again. */
+    reviewed: string;
+    rows: { id: string; when: string; who: string; outcome: string }[];
+  };
+  /** After saving: what happened to bookings, if there were any. */
+  note?: string;
+};
+
 export async function addTimeOff(
   staffId: string,
-  _: FormState<TimeOffValues>,
+  _: TimeOffState,
   form: FormData,
-): Promise<FormState<TimeOffValues>> {
+): Promise<TimeOffState> {
   const ctx = await requirePermission("team.manage");
   const values = {
     from: formText(form, "from"),
@@ -316,10 +338,33 @@ export async function addTimeOff(
   if (!(await mayManage(ctx, staffId)))
     return { values, formError: "That person is no longer on your team." };
 
+  const period = wholeDaysToPeriod(parsed.data.from, parsed.data.to, zone);
+  const days = `${parsed.data.from}/${parsed.data.to}`;
+  const away = {
+    slug: ctx.slug,
+    staffId,
+    from: period.start,
+    until: period.end,
+  };
+  const plan = await planCover(away);
+  if (plan.length && formText(form, "reviewed") !== days)
+    return {
+      values,
+      review: {
+        reviewed: days,
+        rows: plan.map((p) => ({
+          id: p.bookingId,
+          when: formatInstant(p.startsAt, zone, "day-time"),
+          who: `${p.customerName}, ${p.serviceName}`,
+          outcome: p.to ? `Moves to ${p.to.name}` : "Cancelled",
+        })),
+      },
+    };
+
   try {
     await db.insert(timeOff).values({
       staffId,
-      period: wholeDaysToPeriod(parsed.data.from, parsed.data.to, zone),
+      period,
       reason: parsed.data.reason,
     });
   } catch (error) {
@@ -327,8 +372,29 @@ export async function addTimeOff(
     return { values, formError: SAVE_FAILED };
   }
 
+  let note: string | undefined;
+  if (plan.length) {
+    const [person] = await db
+      .select({ name: staff.displayName })
+      .from(staff)
+      .where(eq(staff.id, staffId));
+    const { moved, cancelled } = await applyCover({
+      ...away,
+      businessId: ctx.businessId,
+      actor: { type: ctx.role, id: ctx.user.id },
+      reason: `${person?.name ?? "The person you booked with"} is away then`,
+    });
+    const n = (k: number) => (k === 1 ? "1 booking" : `${k} bookings`);
+    note = [
+      moved ? `${n(moved)} moved to a colleague.` : "",
+      cancelled ? `${n(cancelled)} cancelled, with an apology email.` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
   updateTag(businessTag(ctx.businessId));
-  return { saved: true };
+  return { saved: true, note };
 }
 
 /** Form action for a time-off row's Remove button. */

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { fromRules, unionHours, type WeeklyHours } from "@/core/hours";
 import { roleFromMember, type Role } from "@/core/permissions";
@@ -192,12 +192,23 @@ export async function getService(businessId: string, serviceId: string) {
   return { ...row, staffIds: links.map((l) => l.staffId) };
 }
 
-/** Everyone on the team, with hours and what they offer. For the staff screen. */
-export async function listStaff(businessId: string) {
+/**
+ * Everyone on the team, with hours and what they offer. People who have left
+ * only with includeFormer, for the staff screen's Former staff list.
+ */
+export async function listStaff(
+  businessId: string,
+  { includeFormer = false } = {},
+) {
   const rows = await db
     .select()
     .from(staff)
-    .where(eq(staff.businessId, businessId))
+    .where(
+      and(
+        eq(staff.businessId, businessId),
+        includeFormer ? undefined : isNull(staff.leftAt),
+      ),
+    )
     .orderBy(desc(staff.active), asc(staff.position), asc(staff.createdAt));
   const ids = rows.map((r) => r.id);
   const [hours, links, upcoming, members] = await Promise.all([
@@ -234,13 +245,22 @@ export async function listStaff(businessId: string) {
   }));
 }
 
-/** One staff member with hours, services and time off that hasn't ended. */
+/**
+ * One current staff member with hours, services and time off that hasn't
+ * ended. Someone who has left isn't returned.
+ */
 export async function getStaffMember(businessId: string, staffId: string) {
   if (!isUuid(staffId)) return null;
   const [row] = await db
     .select()
     .from(staff)
-    .where(and(eq(staff.businessId, businessId), eq(staff.id, staffId)));
+    .where(
+      and(
+        eq(staff.businessId, businessId),
+        eq(staff.id, staffId),
+        isNull(staff.leftAt),
+      ),
+    );
   if (!row) return null;
   const [hours, links, off] = await Promise.all([
     getStaffHours(staffId),
@@ -321,7 +341,14 @@ export async function getTeamMember(
         eq(member.organizationId, staff.businessId),
       ),
     )
-    .where(and(eq(staff.id, staffId), eq(staff.businessId, businessId)));
+    .where(
+      and(
+        eq(staff.id, staffId),
+        eq(staff.businessId, businessId),
+        // Someone who has left can't be changed.
+        isNull(staff.leftAt),
+      ),
+    );
   if (!row) return null;
   return {
     id: row.id,

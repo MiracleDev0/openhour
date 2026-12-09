@@ -4,6 +4,7 @@ import {
   expectAccessible,
   field,
   heading,
+  lagosDate,
   onboardedOwner,
   uniqueSuffix,
 } from "./helpers";
@@ -222,10 +223,11 @@ test("the owner makes someone a manager, who runs the team but not the business"
   await context.close();
 });
 
-test("suspending someone moves their bookings to a free colleague", async ({
-  page,
-}) => {
-  test.slow();
+/**
+ * As a new owner (Ada): add Tunde, who does every service on the same hours,
+ * and book a walk-in with him at the last time offered.
+ */
+async function tundeWithABooking(page: Page) {
   const { slug } = await onboardedOwner(page);
   // New staff do every service, on the same default hours as Ada.
   await page.goto("/dashboard/staff/new");
@@ -246,6 +248,14 @@ test("suspending someone moves their bookings to a free colleague", async ({
   await field(page, "Phone").fill("0803 555 0101");
   await button(page, "Add booking").click();
   await expect(page.getByRole("dialog", { name: "Bisi Ojo" })).toBeVisible();
+  return { slug, tundePage };
+}
+
+test("suspending someone moves their bookings to a free colleague", async ({
+  page,
+}) => {
+  test.slow();
+  const { slug, tundePage } = await tundeWithABooking(page);
 
   // Suspend him from today until lifted, after checking what happens.
   await page.goto(tundePage);
@@ -291,4 +301,73 @@ test("suspending someone moves their bookings to a free colleague", async ({
       .getByRole("region", { name: "Suspend" })
       .getByRole("button", { name: "Review suspension" }),
   ).toBeVisible();
+});
+
+test("removing someone who has left moves their bookings and keeps their name", async ({
+  page,
+}) => {
+  test.slow();
+  const { tundePage } = await tundeWithABooking(page);
+
+  await page.goto(tundePage);
+  await page
+    .getByRole("region", { name: "Remove from team" })
+    .getByRole("link", { name: "Remove Tunde…" })
+    .click();
+  await expect(heading(page, "Remove Tunde from the team")).toBeVisible();
+  const plan = page.getByRole("region", { name: "Their upcoming bookings" });
+  await expect(plan.getByRole("listitem")).toHaveCount(1);
+  await expect(plan.getByRole("listitem")).toContainText("Moves to Ada Okafor");
+  await expectAccessible(page);
+  await button(page, "Remove Tunde").click();
+
+  await expect(
+    page.getByText(
+      "Tunde was removed from the team. 1 booking moved to a colleague.",
+    ),
+  ).toBeVisible();
+  const former = page.getByRole("region", { name: "Former staff" });
+  await expect(former).toContainText("Tunde");
+  await expect(page.getByRole("link", { name: /Tunde/ })).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Someone never booked can be deleted outright.
+  await page.goto("/dashboard/staff/new");
+  await field(page, "Name").fill("Zainab");
+  await button(page, "Add staff member").click();
+  await expect(heading(page, "Zainab")).toBeVisible();
+  await page.getByRole("link", { name: "Remove Zainab…" }).click();
+  await expect(heading(page, "Delete Zainab")).toBeVisible();
+  await button(page, "Delete Zainab").click();
+  await expect(page.getByText("Zainab was deleted.")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Zainab/ })).toHaveCount(0);
+});
+
+test("time off over a booking shows what happens, then moves it", async ({
+  page,
+}) => {
+  test.slow();
+  const { tundePage } = await tundeWithABooking(page);
+
+  await page.goto(tundePage);
+  const timeOff = page.getByRole("region", { name: "Time off" });
+  await field(page, "First day off").fill(lagosDate(0));
+  await field(page, "Last day off").fill(lagosDate(7));
+  await timeOff.getByRole("button", { name: "Add time off" }).click();
+
+  // Nothing saved yet: it says what will happen first.
+  const review = timeOff.getByRole("alert");
+  await expect(review).toContainText("There's a booking in these days.");
+  await expect(review.getByRole("listitem")).toContainText(
+    "Moves to Ada Okafor",
+  );
+  await expect(timeOff.getByText("No time off booked.")).toBeVisible();
+  await timeOff
+    .getByRole("button", { name: "Add time off and update bookings" })
+    .click();
+
+  await expect(
+    timeOff.getByText("1 booking moved to a colleague."),
+  ).toBeVisible();
+  await expect(timeOff.getByText("No time off booked.")).toHaveCount(0);
 });

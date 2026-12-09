@@ -124,6 +124,11 @@ export const staff = pgTable(
     suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
     /** Private, for the owner and managers; never shown to customers. */
     suspensionNote: text("suspension_note"),
+    /**
+     * When they left the business. Kept, not deleted, so past bookings still
+     * say who did them; they no longer sign in, take bookings or show in the team.
+     */
+    leftAt: timestamp("left_at", { withTimezone: true }),
     position: smallint("position").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

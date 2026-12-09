@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
+  booking,
   invitation,
   organization,
   staff,
@@ -82,3 +83,13 @@ export async function getInvite(token: string) {
 }
 
 export type Invite = NonNullable<Awaited<ReturnType<typeof getInvite>>>;
+
+/** Whether anyone has ever booked them, so their name is part of history. */
+export async function hasBookings(staffId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .where(eq(booking.staffId, staffId))
+    .limit(1);
+  return !!row;
+}
