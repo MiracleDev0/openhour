@@ -34,13 +34,11 @@ async function book(name: string, daysAhead: number) {
 
 describe.skipIf(!process.env.DATABASE_URL)("customer names", () => {
   beforeAll(async () => {
-    await db
-      .insert(organization)
-      .values({
-        id: businessId,
-        name: "Gracey",
-        slug: `names-${businessId.slice(0, 8)}`,
-      });
+    await db.insert(organization).values({
+      id: businessId,
+      name: "Gracey",
+      slug: `names-${businessId.slice(0, 8)}`,
+    });
     await db.insert(business).values({ id: businessId });
     const [s] = await db
       .insert(staff)
