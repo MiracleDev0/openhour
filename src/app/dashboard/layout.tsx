@@ -76,21 +76,29 @@ export default function DashboardLayout({
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       {/* A dark rail on wide screens; a bar across the top on phones and tablets. */}
       <aside className="bg-ink text-paper lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
-        <div className="flex h-14 items-center justify-between gap-4 px-4 lg:h-auto lg:flex-col lg:items-stretch lg:px-4 lg:pt-6">
-          <Link
-            href="/dashboard"
-            className="min-w-0 rounded-sm focus-visible:outline-paper"
-          >
-            <Suspense
-              fallback={
-                <span className="block h-6 w-32 rounded-sm bg-paper/10">
-                  <span className="sr-only">Dashboard</span>
-                </span>
-              }
+        <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 lg:min-h-0 lg:flex-col lg:items-stretch lg:px-4 lg:py-0 lg:pt-6">
+          <div className="min-w-0">
+            <Link
+              href="/dashboard"
+              className="block min-w-0 rounded-sm focus-visible:outline-paper"
             >
-              <BusinessName />
-            </Suspense>
-          </Link>
+              <Suspense
+                fallback={
+                  <span className="block h-6 w-32 rounded-sm bg-paper/10">
+                    <span className="sr-only">Dashboard</span>
+                  </span>
+                }
+              >
+                <BusinessName />
+              </Suspense>
+            </Link>
+            {/* Who's signed in: in the rail's footer on wide screens. */}
+            <div className="lg:hidden">
+              <Suspense fallback={null}>
+                <Account />
+              </Suspense>
+            </div>
+          </div>
           <form action={signOut} className="lg:hidden">
             <button
               type="submit"
