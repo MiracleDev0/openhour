@@ -39,7 +39,7 @@ export async function getDayBookings({
       priceKobo: booking.priceKobo,
       serviceName: service.name,
       staffName: staff.displayName,
-      customerName: customer.name,
+      customerName: booking.customerName,
     })
     .from(booking)
     .innerJoin(service, eq(service.id, booking.serviceId))
@@ -94,7 +94,7 @@ export async function getBookingDetail({
       serviceName: service.name,
       staffName: staff.displayName,
       customerId: customer.id,
-      customerName: customer.name,
+      customerName: booking.customerName,
       customerEmail: customer.email,
       customerPhone: customer.phone,
     })
@@ -211,7 +211,7 @@ export async function listBookings({
       serviceName: service.name,
       staffName: staff.displayName,
       customerId: customer.id,
-      customerName: customer.name,
+      customerName: booking.customerName,
       customerPhone: customer.phone,
       cancelled,
     })
@@ -225,7 +225,7 @@ export async function listBookings({
         inView,
         staffId ? eq(booking.staffId, staffId) : undefined,
         customerId ? eq(booking.customerId, customerId) : undefined,
-        q ? sql`${customer.name} ilike ${likeText(q)}` : undefined,
+        q ? sql`${booking.customerName} ilike ${likeText(q)}` : undefined,
       ),
     )
     .orderBy(

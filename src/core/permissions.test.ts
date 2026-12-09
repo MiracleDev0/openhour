@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   can,
   canManagePerson,
+  canOverrule,
   canSuspend,
   roleFromMember,
   type Role,
@@ -38,11 +39,14 @@ describe("canManagePerson", () => {
     expect(canManagePerson(owner, { role: "owner", userId: "o" })).toBe(true);
   });
 
-  it("lets a manager manage staff, people without a sign-in, and themselves", () => {
+  it("lets a manager manage staff and people without a sign-in", () => {
     expect(canManagePerson(manager, { role: "staff", userId: "s" })).toBe(true);
     expect(canManagePerson(manager, { role: null, userId: null })).toBe(true);
+  });
+
+  it("never lets a manager change their own hours or days off", () => {
     expect(canManagePerson(manager, { role: "manager", userId: "m" })).toBe(
-      true,
+      false,
     );
   });
 
@@ -87,5 +91,18 @@ describe("canSuspend", () => {
     expect(canSuspend(owner, { role: "owner", userId: "o" })).toBe(false);
     expect(canSuspend(manager, { role: "owner", userId: "o" })).toBe(false);
     expect(canSuspend(manager, { role: "manager", userId: "m" })).toBe(false);
+  });
+});
+
+describe("canOverrule", () => {
+  it("lets the owner undo anyone's decision", () => {
+    expect(canOverrule("owner", "owner")).toBe(true);
+    expect(canOverrule("owner", "manager")).toBe(true);
+  });
+
+  it("never lets a manager undo the owner's", () => {
+    expect(canOverrule("manager", "owner")).toBe(false);
+    expect(canOverrule("manager", "manager")).toBe(true);
+    expect(canOverrule("manager", null)).toBe(true);
   });
 });

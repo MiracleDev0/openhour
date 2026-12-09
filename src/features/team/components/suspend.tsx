@@ -66,6 +66,7 @@ export function SuspendDatesForm({
 
 /** Current or upcoming suspension, with the button to lift it. */
 export function SuspensionStatus({
+  canLift,
   staffId,
   name,
   from,
@@ -74,6 +75,8 @@ export function SuspensionStatus({
   started,
   zone,
 }: {
+  /** False for a manager looking at a suspension the owner made. */
+  canLift: boolean;
   staffId: string;
   name: string;
   from: Date;
@@ -102,12 +105,18 @@ export function SuspensionStatus({
           {note}
         </p>
       ) : null}
-      <form action={liftSuspension} className="mt-4">
-        <input type="hidden" name="staffId" value={staffId} />
-        <Button type="submit" variant="secondary" size="sm">
-          {started ? "Lift suspension" : "Cancel suspension"}
-        </Button>
-      </form>
+      {canLift ? (
+        <form action={liftSuspension} className="mt-4">
+          <input type="hidden" name="staffId" value={staffId} />
+          <Button type="submit" variant="secondary" size="sm">
+            {started ? "Lift suspension" : "Cancel suspension"}
+          </Button>
+        </form>
+      ) : (
+        <p className="mt-4 text-sm text-ink-2">
+          The owner suspended {name}, so only the owner can lift it.
+        </p>
+      )}
     </div>
   );
 }

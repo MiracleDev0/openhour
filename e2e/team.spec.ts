@@ -207,6 +207,46 @@ test("the owner makes someone a manager, who runs the team but not the business"
   // Inviting is fine; making managers is the owner's.
   const tundeAccess = kemi.getByRole("region", { name: "Signing in" });
   await expect(tundeAccess.getByLabel("Tunde's email")).toBeVisible();
+  const tundeHref = kemi.url();
+
+  // Her own hours and days off are the owner's call.
+  await kemi.goto("/dashboard/staff");
+  await expect(kemi.getByRole("link", { name: /Kemi/ })).toHaveCount(0);
+
+  // The owner gives Tunde a day off and suspends him; Kemi can't undo either.
+  await page.goto(tundeHref);
+  await field(page, "First day off").fill(lagosDate(2));
+  await page
+    .getByRole("region", { name: "Time off" })
+    .getByRole("button", { name: "Add time off" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /^Remove time off/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("region", { name: "Suspend" })
+    .getByRole("button", { name: "Review suspension" })
+    .click();
+  await button(page, "Suspend Tunde").click();
+  await expect(
+    page.getByText("Tunde is suspended until you lift it."),
+  ).toBeVisible();
+
+  await kemi.goto(tundeHref);
+  await expect(
+    kemi.getByText("The owner suspended Tunde, so only the owner can lift it."),
+  ).toBeVisible();
+  await expect(
+    kemi.getByRole("button", { name: "Lift suspension" }),
+  ).toHaveCount(0);
+  await expect(
+    kemi
+      .getByRole("region", { name: "Time off" })
+      .getByText("Added by the owner"),
+  ).toBeVisible();
+  await expect(
+    kemi.getByRole("button", { name: /^Remove time off/ }),
+  ).toHaveCount(0);
 
   // Back to staff: the menu shrinks again at once.
   await access.page().goto("/dashboard/staff");

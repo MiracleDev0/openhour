@@ -129,6 +129,8 @@ export const staff = pgTable(
     suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
     /** Private, for the owner and managers; never shown to customers. */
     suspensionNote: text("suspension_note"),
+    /** "owner" or "manager": a manager can't lift the owner's suspension. */
+    suspendedByRole: text("suspended_by_role"),
     /**
      * When they left the business. Kept, not deleted, so past bookings still
      * say who did them; they no longer sign in, take bookings or show in the team.
@@ -233,6 +235,8 @@ export const timeOff = pgTable(
       .references(() => staff.id, { onDelete: "cascade" }),
     period: tstzrange("period").notNull(),
     reason: text("reason"),
+    /** "owner" or "manager": a manager can't remove what the owner added. */
+    addedByRole: text("added_by_role"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -305,6 +309,12 @@ export const booking = pgTable(
     customerId: uuid("customer_id")
       .notNull()
       .references(() => customer.id, { onDelete: "restrict" }),
+    /**
+     * The name given for this booking. One customer record per email can
+     * cover several people (a parent booking for two children), and the
+     * record keeps only the latest name; this keeps each booking's own.
+     */
+    customerName: text("customer_name").notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     blocked: tstzrange("blocked").notNull(),

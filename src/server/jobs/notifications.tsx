@@ -72,7 +72,7 @@ async function loadBooking(db: Database, bookingId: string) {
       idempotencyKey: booking.idempotencyKey,
       serviceName: service.name,
       staffName: staff.displayName,
-      customerName: customer.name,
+      customerName: booking.customerName,
       customerEmail: customer.email,
       customerPhone: customer.phone,
       businessName: organization.name,

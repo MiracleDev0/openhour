@@ -58,6 +58,8 @@ A service with a deposit holds the chosen time for 10 minutes while the customer
 
 Confirmation, reminder, cancellation and staff invite emails are written with React Email and sent through Gmail (an App Password in `GMAIL_USER` / `GMAIL_APP_PASSWORD`). Each is an Inngest function, so a Gmail hiccup is retried rather than lost.
 
+Inngest only runs functions it has been told about. The `Sync Inngest` workflow runs on every push to `main`. It waits until `/api/version` reports that commit live on Vercel, then asks Inngest to read the function list again. Vercel doesn't report deployments to GitHub here, so the workflow can't wait on a deployment event. Local test runs set `NO_BACKGROUND_JOBS`, so test bookings never reach the real Inngest.
+
 - A confirmed booking starts one run: send the confirmation (with an add-to-calendar file), sleep until 24 hours before the appointment, send the reminder. Cancelling the booking cancels the run.
 - Every send re-reads the booking first, so a cancelled or moved booking never gets a stale reminder, even if the cancellation and the timer cross.
 - A cancellation sends a calendar file with the same event ID, so calendars remove the appointment.
@@ -85,6 +87,8 @@ Three roles, set in one place: [`src/core/permissions.ts`](src/core/permissions.
 
 - **Owner:** everything.
 - **Manager:** runs the day for everyone: all bookings and customers, adding, cancelling and marking any booking, the team's hours and time off, adding and inviting staff. Never services and prices, business settings, the booking link, deposits, or who is a manager, and never the owner's or another manager's profile.
+  - A manager can't change their own hours or days off either; those are the owner's call.
+  - A manager can't undo the owner's decisions: lifting a suspension the owner made, or removing time off the owner added. Each suspension and time-off entry records the role that made it, and `canOverrule` checks it.
 - **Staff:** their own day.
 
 Whether someone takes bookings is separate from their role, so an owner or a manager can be bookable too. A manager is Better Auth's `admin` member role, so no schema change; invites always join as staff and the owner promotes them. Roles are read on every request, so a change applies at once.

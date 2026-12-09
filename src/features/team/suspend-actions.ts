@@ -3,8 +3,12 @@
 import { and, eq } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { canSuspend } from "@/core/permissions";
-import { checkSuspensionDates } from "@/core/suspension";
+import { canOverrule, canSuspend } from "@/core/permissions";
+import {
+  checkSuspensionDates,
+  hasEnded,
+  suspensionOf,
+} from "@/core/suspension";
 import { todayIn, wholeDaysToPeriod } from "@/core/time";
 import {
   businessTag,
@@ -19,12 +23,30 @@ import { applyCover } from "./cover";
 
 const NOTE_MAX = 300;
 
+/**
+ * Someone `ctx` may suspend, or whose suspension they may change: never a
+ * suspension the owner made, if `ctx` is a manager.
+ */
 async function suspendable(ctx: BusinessContext, staffId: string) {
   const target = await getTeamMember(ctx.businessId, staffId);
   if (!target) return null;
-  return canSuspend({ role: ctx.role, userId: ctx.user.id }, target)
-    ? target
-    : null;
+  if (!canSuspend({ role: ctx.role, userId: ctx.user.id }, target)) return null;
+  const [row] = await db
+    .select({
+      suspendedFrom: staff.suspendedFrom,
+      suspendedUntil: staff.suspendedUntil,
+      suspendedByRole: staff.suspendedByRole,
+    })
+    .from(staff)
+    .where(eq(staff.id, staffId));
+  const current = suspensionOf(row);
+  if (
+    current &&
+    !hasEnded(current, new Date()) &&
+    !canOverrule(ctx.role, row.suspendedByRole)
+  )
+    return null;
+  return target;
 }
 
 /**
@@ -60,6 +82,7 @@ export async function suspendStaff(form: FormData): Promise<void> {
       suspendedFrom: start,
       suspendedUntil: end,
       suspensionNote: note || null,
+      suspendedByRole: ctx.role,
     })
     .where(and(eq(staff.id, staffId), eq(staff.businessId, ctx.businessId)))
     .returning({ name: staff.displayName });
@@ -88,7 +111,12 @@ export async function liftSuspension(form: FormData): Promise<void> {
   if (!(await suspendable(ctx, staffId))) return;
   await db
     .update(staff)
-    .set({ suspendedFrom: null, suspendedUntil: null, suspensionNote: null })
+    .set({
+      suspendedFrom: null,
+      suspendedUntil: null,
+      suspensionNote: null,
+      suspendedByRole: null,
+    })
     .where(and(eq(staff.id, staffId), eq(staff.businessId, ctx.businessId)));
   updateTag(businessTag(ctx.businessId));
   refresh();

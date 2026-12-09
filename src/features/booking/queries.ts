@@ -228,7 +228,7 @@ export async function getBookingByToken(slug: string, token: string) {
       depositKobo: booking.depositKobo,
       serviceName: service.name,
       staffName: staff.displayName,
-      customerName: customer.name,
+      customerName: booking.customerName,
       customerEmail: customer.email,
       businessName: organization.name,
       businessSlug: organization.slug,
@@ -308,7 +308,7 @@ export async function getUpcomingBookings({
       priceKobo: booking.priceKobo,
       serviceName: service.name,
       staffName: staff.displayName,
-      customerName: customer.name,
+      customerName: booking.customerName,
       customerPhone: customer.phone,
     })
     .from(booking)

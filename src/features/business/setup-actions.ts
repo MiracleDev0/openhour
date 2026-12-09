@@ -16,7 +16,7 @@ import {
   isUniqueViolation,
   type FormState,
 } from "@/lib/form";
-import { canManagePerson } from "@/core/permissions";
+import { canManagePerson, canOverrule } from "@/core/permissions";
 import { requirePermission, type BusinessContext } from "@/server/authz";
 import { db } from "@/server/db";
 import {
@@ -366,6 +366,7 @@ export async function addTimeOff(
       staffId,
       period,
       reason: parsed.data.reason,
+      addedByRole: ctx.role,
     });
   } catch (error) {
     console.error("add time off failed", error);
@@ -403,10 +404,12 @@ export async function removeTimeOff(form: FormData): Promise<void> {
   const id = formText(form, "id");
   if (!isUuid(id)) return;
   const [row] = await db
-    .select({ staffId: timeOff.staffId })
+    .select({ staffId: timeOff.staffId, addedByRole: timeOff.addedByRole })
     .from(timeOff)
     .where(eq(timeOff.id, id));
   if (!row || !(await mayManage(ctx, row.staffId))) return;
+  // A manager can't take back time off the owner gave.
+  if (!canOverrule(ctx.role, row.addedByRole)) return;
   await db.delete(timeOff).where(eq(timeOff.id, id));
   updateTag(businessTag(ctx.businessId));
 }

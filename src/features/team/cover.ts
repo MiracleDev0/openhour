@@ -55,7 +55,7 @@ export async function planCover({
       serviceId: booking.serviceId,
       startsAt: booking.startsAt,
       serviceName: service.name,
-      customerName: customer.name,
+      customerName: booking.customerName,
     })
     .from(booking)
     .innerJoin(service, eq(service.id, booking.serviceId))

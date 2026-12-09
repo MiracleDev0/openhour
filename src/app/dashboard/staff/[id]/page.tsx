@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { can, canManagePerson, canSuspend } from "@/core/permissions";
+import {
+  can,
+  canManagePerson,
+  canOverrule,
+  canSuspend,
+} from "@/core/permissions";
 import { hasEnded, isSuspendedAt, suspensionOf } from "@/core/suspension";
 import { Suspense } from "react";
 import { formatPlainDate, periodToWholeDays, todayIn } from "@/core/time";
@@ -176,17 +181,23 @@ async function StaffMember({
                         </span>
                       ) : null}
                     </span>
-                    <form action={removeTimeOff}>
-                      <input type="hidden" name="id" value={t.id} />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Remove time off ${days}`}
-                      >
-                        Remove
-                      </Button>
-                    </form>
+                    {canOverrule(ctx.role, t.addedByRole) ? (
+                      <form action={removeTimeOff}>
+                        <input type="hidden" name="id" value={t.id} />
+                        <Button
+                          type="submit"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Remove time off ${days}`}
+                        >
+                          Remove
+                        </Button>
+                      </form>
+                    ) : (
+                      <span className="shrink-0 text-xs text-ink-2">
+                        Added by the owner
+                      </span>
+                    )}
                   </li>
                 );
               })}
@@ -208,6 +219,7 @@ async function StaffMember({
           >
             {current ? (
               <SuspensionStatus
+                canLift={canOverrule(ctx.role, person.suspendedByRole)}
                 staffId={person.id}
                 name={person.displayName}
                 from={current.from}

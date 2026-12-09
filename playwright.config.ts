@@ -39,6 +39,8 @@ export default defineConfig({
           env: {
             PAYSTACK_API_URL: PAYSTACK_STAND_IN,
             PAYSTACK_SECRET_KEY: E2E_PAYSTACK_KEY,
+            // Test bookings must never reach the real Inngest.
+            NO_BACKGROUND_JOBS: "1",
           },
           // A server already running would be talking to the real Paystack.
           reuseExistingServer: false,

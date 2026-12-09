@@ -67,9 +67,12 @@ export type AppEvent =
  * Sends an event after the database work has committed. Never throws: the
  * events tidy up and notify, but nothing's correctness depends on them (a
  * lapsed hold stops blocking its time even if the timer never fires).
- * Without Inngest set up, as in CI's end-to-end tests, it does nothing.
+ * Without Inngest set up, as in CI's end-to-end tests, it does nothing. Local
+ * test runs set NO_BACKGROUND_JOBS, so they never reach the real Inngest with
+ * bookings it can't find.
  */
 export async function emit(event: AppEvent) {
+  if (process.env.NO_BACKGROUND_JOBS) return;
   if (!process.env.INNGEST_EVENT_KEY && !process.env.INNGEST_DEV) return;
   try {
     await inngest.send(event);

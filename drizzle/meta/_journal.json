@@ -78,6 +78,20 @@
       "when": 1796811019871,
       "tag": "0010_owner-email-copies",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796814804824,
+      "tag": "0011_booking-customer-name",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796815041742,
+      "tag": "0012_decided-by-role",
+      "breakpoints": true
     }
   ]
 }
