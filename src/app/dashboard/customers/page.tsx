@@ -52,50 +52,98 @@ async function Customers({ searchParams }: Pick<Props, "searchParams">) {
 
       {rows.length ? (
         <>
-          <Table>
-            <THead>
-              <tr>
-                <TH>Name</TH>
-                <TH>Phone</TH>
-                <TH className="text-right">Visits</TH>
-                <TH className="text-right">No-shows</TH>
-                <TH className="text-right">Cancelled</TH>
-                <TH>Last booked</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {rows.map((c) => (
-                <TR key={c.id}>
-                  <TD>
-                    <Link
-                      href={`/dashboard/customers/${c.id}`}
-                      className="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink"
-                    >
-                      {c.name}
-                    </Link>
-                    {c.upcoming ? (
-                      <span className="ml-2 text-xs text-ledger">
-                        {c.upcoming} upcoming
-                      </span>
-                    ) : null}
-                  </TD>
-                  <TD className="tabular">{c.phone}</TD>
-                  <TD className="text-right tabular">{c.completed}</TD>
-                  <TD className="text-right tabular">{c.noShows}</TD>
-                  <TD className="text-right tabular">{c.cancelled}</TD>
-                  <TD className="tabular">
-                    {c.lastBooked
-                      ? formatInstant(
-                          c.lastBooked,
-                          summary.timezone,
-                          "day-time",
-                        ).split(",")[0]
-                      : "—"}
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+          {/* Phones: a stacked list, as six columns don't fit. */}
+          <ul className="divide-y divide-rule-2 rounded-md border border-rule bg-surface text-sm sm:hidden">
+            {rows.map((c) => (
+              <li key={c.id} className="relative px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Link
+                    href={`/dashboard/customers/${c.id}`}
+                    className="font-medium break-words underline decoration-rule underline-offset-4 after:absolute after:inset-0"
+                  >
+                    {c.name}
+                  </Link>
+                  {c.upcoming ? (
+                    <span className="shrink-0 text-xs text-ledger">
+                      {c.upcoming} upcoming
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-ink-2 tabular">{c.phone}</p>
+                <p className="text-ink-2 tabular">
+                  <span data-col="visits">{c.completed}</span>{" "}
+                  {c.completed === 1 ? "visit" : "visits"} ·{" "}
+                  <span data-col="no-shows">{c.noShows}</span>{" "}
+                  {c.noShows === 1 ? "no-show" : "no-shows"} ·{" "}
+                  <span data-col="cancelled">{c.cancelled}</span> cancelled
+                </p>
+                {c.lastBooked ? (
+                  <p className="text-ink-2 tabular">
+                    Latest booking{" "}
+                    {
+                      formatInstant(
+                        c.lastBooked,
+                        summary.timezone,
+                        "day-time",
+                      ).split(",")[0]
+                    }
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
+            <Table>
+              <THead>
+                <tr>
+                  <TH>Name</TH>
+                  <TH>Phone</TH>
+                  <TH className="text-right">Visits</TH>
+                  <TH className="text-right">No-shows</TH>
+                  <TH className="text-right">Cancelled</TH>
+                  <TH>Latest booking</TH>
+                </tr>
+              </THead>
+              <TBody>
+                {rows.map((c) => (
+                  <TR key={c.id}>
+                    <TD>
+                      <Link
+                        href={`/dashboard/customers/${c.id}`}
+                        className="font-medium underline decoration-rule underline-offset-4 hover:decoration-ink"
+                      >
+                        {c.name}
+                      </Link>
+                      {c.upcoming ? (
+                        <span className="ml-2 text-xs text-ledger">
+                          {c.upcoming} upcoming
+                        </span>
+                      ) : null}
+                    </TD>
+                    <TD className="tabular">{c.phone}</TD>
+                    <TD data-col="visits" className="text-right tabular">
+                      {c.completed}
+                    </TD>
+                    <TD data-col="no-shows" className="text-right tabular">
+                      {c.noShows}
+                    </TD>
+                    <TD data-col="cancelled" className="text-right tabular">
+                      {c.cancelled}
+                    </TD>
+                    <TD className="tabular">
+                      {c.lastBooked
+                        ? formatInstant(
+                            c.lastBooked,
+                            summary.timezone,
+                            "day-time",
+                          ).split(",")[0]
+                        : "—"}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
           <Pager
             prevHref={page > 1 ? here({ page: String(page - 1) }) : null}
             nextHref={more ? here({ page: String(page + 1) }) : null}

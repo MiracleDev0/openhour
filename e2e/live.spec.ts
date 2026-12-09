@@ -55,14 +55,17 @@ test("a booking appears on the owner's open diary, and the time goes from other 
 
   await firstTime.click();
   await fillDetails(booker, "Tolu Bello");
+  // Watch the owner's screen from the moment of booking: the message shows
+  // for five seconds only, which can pass while the customer's page loads.
+  const arrived = Promise.all([
+    expect(diary.getByRole("link", { name: /Tolu Bello/ })).toBeVisible(),
+    expect(page.getByText("A new booking just came in.")).toBeVisible(),
+  ]);
   await button(booker, "Confirm booking").click();
   await expect(heading(booker, "You're booked, Tolu.")).toBeVisible();
 
-  // No reloads: both screens catch up within a few seconds.
-  await expect(diary.getByRole("link", { name: /Tolu Bello/ })).toBeVisible({
-    timeout: 5_000,
-  });
-  await expect(page.getByText("A new booking just came in.")).toBeVisible();
+  // No reloads: both screens catch up on their own.
+  await arrived;
   await expect(sameTime).toHaveCount(0, { timeout: 5_000 });
 
   await booker.context().close();

@@ -67,8 +67,9 @@ export function demoPassword(): string {
 const kobo = (naira: number) => naira * 100;
 
 function phoneFor(key: string) {
-  const n = parseInt(createHash("sha256").update(key).digest("hex"), 16);
-  const digits = String(n).padStart(8, "0").slice(-8);
+  // Eight hex digits fit a safe integer; the whole hash would print as 1e+76.
+  const hex = createHash("sha256").update(key).digest("hex").slice(0, 8);
+  const digits = String(parseInt(hex, 16) % 100_000_000).padStart(8, "0");
   return `080${digits.slice(0, 1)} ${digits.slice(1, 4)} ${digits.slice(4, 8)}`;
 }
 

@@ -2,7 +2,7 @@
 // two weeks ahead, never overlapping for one person. Pure and seeded, so the
 // same day always gives the same calendar, and tests can check it.
 import { addDays, parseTime, weekdayOf, type PlainDate } from "@/core/time";
-import type { DemoBusiness } from "./data";
+import { SURNAMES, type DemoBusiness } from "./data";
 
 export type PlannedBooking = {
   /** 0 the owner, 1 the manager, then the staff in order. */
@@ -14,6 +14,7 @@ export type PlannedBooking = {
   endMin: number;
   status: "confirmed" | "completed" | "no_show" | "cancelled";
   channel: "online" | "walk_in" | "phone";
+  /** Indexes into the business's first names and SURNAMES. */
   customer: { first: number; surname: number };
   /** Days before the appointment it was booked. */
   bookedDaysBefore: number;
@@ -126,7 +127,7 @@ export function planDemoBookings(
             channel,
             customer: {
               first: Math.floor(rand() * biz.customers.length),
-              surname: Math.floor(rand() * 4),
+              surname: Math.floor(rand() * SURNAMES.length),
             },
             bookedDaysBefore:
               channel === "walk_in" ? 0 : 1 + Math.floor(rand() * 10),

@@ -7,6 +7,7 @@ import {
   field,
   fillDetails,
   heading,
+  listRow,
   onboardedOwner,
 } from "./helpers";
 
@@ -116,7 +117,7 @@ test("outside the window, a customer moves their booking, then cancels with a fu
   ).toBeVisible();
 
   await page.goto("/dashboard/bookings?view=cancelled");
-  const row = page.getByRole("row", { name: /Tolu Bello/ });
+  const row = listRow(page, /Tolu Bello/);
   await expect(row).toContainText("The customer");
   await expect(row).toContainText("Travelling that week");
   await customer.context().close();
