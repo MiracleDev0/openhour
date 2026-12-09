@@ -6,9 +6,11 @@ import { FormError } from "@/ui/form-error";
 import { Field, Input } from "@/ui/input";
 import { SavedNote } from "@/ui/saved-note";
 import { Select } from "@/ui/select";
+import { CheckboxField } from "@/ui/checkbox-field";
 import {
   saveBookingLink,
   saveBusinessProfile,
+  saveEmailCopies,
   savePolicies,
 } from "../setup-actions";
 import {
@@ -314,6 +316,24 @@ export function BookingLinkForm({
           ))}
         </p>
       ) : null}
+    </form>
+  );
+}
+
+/** Whether the owner gets a copy of every email the team gets about bookings. */
+export function EmailCopiesForm({ initial }: { initial: boolean }) {
+  const [state, formAction, pending] = useActionState(saveEmailCopies, {});
+  const on = state.values ? state.values.ownerEmailCopies === "on" : initial;
+  return (
+    <form action={formAction} className="space-y-5">
+      <CheckboxField
+        name="ownerEmailCopies"
+        defaultChecked={on}
+        label="Email me about every booking"
+        description="A copy whenever someone on your team gets a booking, or one is moved or cancelled. Bookings with you are always emailed to you."
+      />
+      <FormError message={state.formError} />
+      <SubmitRow pending={pending} saved={state.saved} label="Save" />
     </form>
   );
 }

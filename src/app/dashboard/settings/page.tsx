@@ -5,6 +5,7 @@ import { slugify } from "@/core/slug";
 import {
   BookingLinkForm,
   BusinessProfileForm,
+  EmailCopiesForm,
   PoliciesForm,
 } from "@/features/business/components/settings-forms";
 import {
@@ -106,6 +107,19 @@ async function Settings() {
           suggestion={suggestion !== settings.slug ? suggestion : null}
           previous={previous.filter((p) => p !== settings.slug)}
         />
+      </section>
+      <section
+        aria-labelledby="emails-title"
+        className="border-t border-rule pt-6"
+      >
+        <h2 id="emails-title" className="font-display text-xl">
+          Emails to you
+        </h2>
+        <p className="mt-1 mb-5 text-sm text-ink-2">
+          Customers and your staff are always emailed about their own bookings.
+          This is just your copy.
+        </p>
+        <EmailCopiesForm initial={settings.ownerEmailCopies} />
       </section>
     </div>
   );

@@ -38,6 +38,7 @@ import {
   StaffInviteEmail,
   TeamBookingEmail,
   type BookingEmailData,
+  type TeamEmailKind,
   type RebookOption,
 } from "../email/templates";
 import { absoluteUrl } from "../site-url";
@@ -290,11 +291,28 @@ export async function sendBookingEmail(
 export async function sendTeamBookingEmails(
   { db, mailer }: Deps,
   bookingId: string,
-  opts: { byUserId?: string; reassignedFrom?: string } = {},
+  opts: {
+    byUserId?: string;
+    reassignedFrom?: string;
+    kind?: TeamEmailKind;
+    /** A move: the old start, and the new one it was moved to. */
+    movedFrom?: string;
+    startsAt?: string;
+  } = {},
 ): Promise<{ sent: number } | null> {
+  const kind = opts.kind ?? "new";
   const loaded = await loadBooking(db, bookingId);
-  if (!loaded || loaded.row.status !== "confirmed") return null;
+  if (!loaded) return null;
   const { row, data } = loaded;
+  // Only if it's still as the email describes it.
+  if (row.status !== (kind === "cancelled" ? "cancelled" : "confirmed"))
+    return null;
+  if (
+    kind === "moved" &&
+    opts.startsAt &&
+    row.startsAt.getTime() !== new Date(opts.startsAt).getTime()
+  )
+    return null;
 
   const [withStaff] = await db
     .select({ userId: user.id, email: user.email })
@@ -308,14 +326,36 @@ export async function sendTeamBookingEmails(
     .where(
       and(eq(member.organizationId, row.businessId), eq(member.role, "owner")),
     );
+  const [settings] = await db
+    .select({ ownerEmailCopies: business.ownerEmailCopies })
+    .from(business)
+    .where(eq(business.id, row.businessId));
   const to = teamRecipients({
     staff: withStaff ?? null,
     owners,
     byUserId: opts.byUserId,
+    ownerCopies: settings?.ownerEmailCopies ?? true,
   });
   if (!to.length) return { sent: 0 };
 
   // How it came in, as the booking's history puts it.
+  const history = (type: string) =>
+    db
+      .select({
+        type: bookingEvent.type,
+        toStatus: bookingEvent.toStatus,
+        actorType: bookingEvent.actorType,
+        actorName: user.name,
+        data: bookingEvent.data,
+      })
+      .from(bookingEvent)
+      .leftJoin(user, eq(user.id, bookingEvent.actorId))
+      .where(
+        and(eq(bookingEvent.bookingId, bookingId), eq(bookingEvent.type, type)),
+      )
+      .orderBy(desc(bookingEvent.at))
+      .limit(1);
+  const [cancelled] = kind === "cancelled" ? await history("cancelled") : [];
   const [created] = await db
     .select({
       type: bookingEvent.type,
@@ -346,14 +386,23 @@ export async function sendTeamBookingEmails(
     source,
     dashboardLink: absoluteUrl(`/dashboard?day=${day}&booking=${row.id}`),
     reassignedFrom: opts.reassignedFrom,
+    movedFrom: opts.movedFrom ? new Date(opts.movedFrom) : undefined,
+    cancelledLine: cancelled ? describeEvent(cancelled) + "." : undefined,
   };
   const when = formatInstant(row.startsAt, row.timezone, "day-time");
   let sent = 0;
   for (const r of to) {
     const content = await renderEmail(
-      <TeamBookingEmail b={b} forStaff={r.forStaff} />,
+      <TeamBookingEmail b={b} forStaff={r.forStaff} kind={kind} />,
     );
-    const prefix = opts.reassignedFrom ? "Handed over" : "New booking";
+    const prefix =
+      kind === "cancelled"
+        ? "Cancelled"
+        : kind === "moved"
+          ? "Moved"
+          : opts.reassignedFrom
+            ? "Handed over"
+            : "New booking";
     const subject = r.forStaff
       ? `${prefix}: ${row.customerName}, ${row.serviceName}, ${when}`
       : `${prefix} for ${row.staffName}: ${row.customerName}, ${row.serviceName}, ${when}`;
@@ -369,7 +418,7 @@ export async function sendTeamBookingEmails(
     bookingId,
     type: "team_email",
     actorType: "system",
-    data: { sent: sent > 0, count: sent },
+    data: { sent: sent > 0, count: sent, kind },
   });
   return { sent };
 }
@@ -546,15 +595,15 @@ export function notificationFunctions(deps: Deps) {
       id: "booking-team-email",
       triggers: [{ event: "booking/team" }],
       // Online bookings can be reported confirmed more than once.
+      // One per booking and change: online bookings can be reported
+      // confirmed more than once.
       idempotency:
-        'event.data.bookingId + ":" + (has(event.data.reassignedFrom) ? event.data.reassignedFrom : "new")',
-      cancelOn: [{ event: "booking/cancelled", match: "data.bookingId" }],
+        'event.data.bookingId + ":" + (has(event.data.kind) ? event.data.kind : "new") + ":" + (has(event.data.reassignedFrom) ? event.data.reassignedFrom : "") + ":" + (has(event.data.startsAt) ? event.data.startsAt : "")',
     },
     async ({ event, step }) => {
-      const { bookingId, byUserId, reassignedFrom } =
-        event.data as BookingForTeam["data"];
+      const { bookingId, ...opts } = event.data as BookingForTeam["data"];
       return step.run("send-team", () =>
-        sendTeamBookingEmails(deps, bookingId, { byUserId, reassignedFrom }),
+        sendTeamBookingEmails(deps, bookingId, opts),
       );
     },
   );

@@ -281,6 +281,8 @@ export async function cancelBooking(
     keepDeposit?: boolean;
   },
 ): Promise<CancelResult> {
+  // Only a confirmed booking was ever announced to the team.
+  let wasConfirmed = false;
   const result = await db.transaction(async (tx): Promise<CancelResult> => {
     const [b] = await tx
       .select({ status: booking.status })
@@ -295,6 +297,7 @@ export async function cancelBooking(
     if (!b) return { ok: false, reason: "That booking doesn't exist." };
     const move = transition(b.status, "cancel");
     if (!move.ok) return { ok: false, reason: move.reason };
+    wasConfirmed = move.from === "confirmed";
     await tx
       .update(booking)
       .set({ status: move.to, holdExpiresAt: null })
@@ -357,6 +360,16 @@ export async function cancelBooking(
         keptKobo: result.keptKobo,
       },
     });
+    if (wasConfirmed)
+      await emit({
+        name: "booking/team",
+        data: {
+          bookingId: input.bookingId,
+          kind: "cancelled",
+          byUserId:
+            input.actor.type === "customer" ? undefined : input.actor.id,
+        },
+      });
     await announceBooking(db, input.bookingId, "updated");
   }
   return result;
@@ -506,6 +519,17 @@ export async function rescheduleBooking(
         data: {
           bookingId: input.bookingId,
           startsAt: input.start.toISOString(),
+        },
+      });
+      await emit({
+        name: "booking/team",
+        data: {
+          bookingId: input.bookingId,
+          kind: "moved",
+          movedFrom: (was as { startsAt: Date }).startsAt.toISOString(),
+          startsAt: input.start.toISOString(),
+          byUserId:
+            input.actor.type === "customer" ? undefined : input.actor.id,
         },
       });
       await announceBooking(db, input.bookingId, "updated", was);

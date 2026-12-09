@@ -33,3 +33,17 @@ describe("teamRecipients", () => {
     ).toEqual([{ email: "owner@example.com", forStaff: false }]);
   });
 });
+
+describe("teamRecipients with the owner's copies off", () => {
+  it("still tells the staff member, and the owner about their own bookings", () => {
+    expect(
+      teamRecipients({ staff: tunde, owners: [owner], ownerCopies: false }),
+    ).toEqual([{ email: "tunde@example.com", forStaff: true }]);
+    expect(
+      teamRecipients({ staff: owner, owners: [owner], ownerCopies: false }),
+    ).toEqual([{ email: "owner@example.com", forStaff: true }]);
+    expect(
+      teamRecipients({ staff: null, owners: [owner], ownerCopies: false }),
+    ).toEqual([]);
+  });
+});

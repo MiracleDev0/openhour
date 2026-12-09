@@ -4,7 +4,12 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bookSlot, type BookSlotInput } from "@/server/booking";
+import {
+  bookSlot,
+  cancelBooking,
+  rescheduleBooking,
+  type BookSlotInput,
+} from "@/server/booking";
 import { db } from "@/server/db";
 import * as schema from "@/server/db/schema";
 import type { Email, Mailer } from "@/server/email/mailer";
@@ -65,13 +70,11 @@ async function book(source: Record<string, unknown>) {
 
 describe.skipIf(!process.env.DATABASE_URL)("team booking emails", () => {
   beforeAll(async () => {
-    await db
-      .insert(organization)
-      .values({
-        id: businessId,
-        name: "Gracey",
-        slug: `team-${businessId.slice(0, 8)}`,
-      });
+    await db.insert(organization).values({
+      id: businessId,
+      name: "Gracey",
+      slug: `team-${businessId.slice(0, 8)}`,
+    });
     await db.insert(business).values({ id: businessId });
     await db.insert(user).values([
       { id: ownerId, name: "Grace Bello", email: `${ownerId}@example.com` },
@@ -156,5 +159,73 @@ describe.skipIf(!process.env.DATABASE_URL)("team booking emails", () => {
     });
     expect(sent[0].subject).toMatch(/^Handed over: Kemi Ade, /);
     expect(sent[0].text).toContain("It was with Ada Okafor");
+  });
+
+  it("tells the team when a customer cancels, with their reason", async () => {
+    const bookingId = await book({ via: "booking-page" });
+    await cancelBooking(db, {
+      bookingId,
+      businessId,
+      actor: { type: "customer" },
+      reason: "Running late",
+    });
+    const { sent, mailer } = inbox();
+    await sendTeamBookingEmails({ db, mailer }, bookingId, {
+      kind: "cancelled",
+    });
+    expect(sent.map((e) => e.subject)).toEqual([
+      expect.stringMatching(/^Cancelled: Kemi Ade, Haircut, /),
+      expect.stringMatching(/^Cancelled for Tunde: Kemi Ade, /),
+    ]);
+    expect(sent[0].html).toContain("Your booking with Kemi Ade is cancelled");
+    expect(sent[0].text).toContain("Cancelled by the customer: Running late.");
+    expect(sent[1].html).toContain("Tunde&#x27;s booking with Kemi Ade");
+  });
+
+  it("tells the team when a booking moves, with the old time", async () => {
+    const bookingId = await book({ via: "booking-page" });
+    const [row] = await db
+      .select({ startsAt: booking.startsAt })
+      .from(booking)
+      .where(eq(booking.id, bookingId));
+    const to = new Date(row.startsAt.getTime() + 2 * 60 * 60 * 1000);
+    expect(
+      (
+        await rescheduleBooking(db, {
+          bookingId,
+          businessId,
+          start: to,
+          actor: { type: "customer" },
+        })
+      ).ok,
+    ).toBe(true);
+    const { sent, mailer } = inbox();
+    await sendTeamBookingEmails({ db, mailer }, bookingId, {
+      kind: "moved",
+      movedFrom: row.startsAt.toISOString(),
+      startsAt: to.toISOString(),
+    });
+    expect(sent[0].subject).toMatch(/^Moved: Kemi Ade, /);
+    expect(sent[0].text).toContain("It was ");
+
+    // Moved again since: this one has nothing to say.
+    const stale = inbox();
+    expect(
+      await sendTeamBookingEmails({ db, mailer: stale.mailer }, bookingId, {
+        kind: "moved",
+        startsAt: row.startsAt.toISOString(),
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves the owner out when their copies are off", async () => {
+    await db
+      .update(business)
+      .set({ ownerEmailCopies: false })
+      .where(eq(business.id, businessId));
+    const bookingId = await book({ via: "booking-page" });
+    const { sent, mailer } = inbox();
+    await sendTeamBookingEmails({ db, mailer }, bookingId);
+    expect(sent.map((e) => e.to)).toEqual([`${tundeId}@example.com`]);
   });
 });

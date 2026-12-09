@@ -305,6 +305,7 @@ export async function getBusinessSettings(businessId: string) {
       minNoticeMin: business.minNoticeMin,
       maxAdvanceDays: business.maxAdvanceDays,
       cancelWindowHours: business.cancelWindowHours,
+      ownerEmailCopies: business.ownerEmailCopies,
     })
     .from(business)
     .innerJoin(organization, eq(organization.id, business.id))

@@ -385,7 +385,13 @@ export type TeamBookingEmailData = BookingEmailData & {
   dashboardLink: string;
   /** Set when it was handed over from someone else. */
   reassignedFrom?: string;
+  /** A move: when it was before. */
+  movedFrom?: Date;
+  /** A cancellation: "Cancelled by the customer: running late", … */
+  cancelledLine?: string;
 };
+
+export type TeamEmailKind = "new" | "moved" | "cancelled";
 
 /**
  * To the team: the staff member it's with, or the owner's copy. `forStaff`
@@ -394,18 +400,27 @@ export type TeamBookingEmailData = BookingEmailData & {
 export function TeamBookingEmail({
   b,
   forStaff,
+  kind = "new",
 }: {
   b: TeamBookingEmailData;
   forStaff: boolean;
+  kind?: TeamEmailKind;
 }) {
   const when = `${formatInstant(b.startsAt, b.timezone, "day-time")}`;
-  const title = b.reassignedFrom
-    ? forStaff
-      ? `${b.customerName} is now with you`
-      : `${b.customerName} is now with ${b.staffName}`
-    : forStaff
-      ? `New booking: ${b.customerName}`
-      : `${b.staffName} has a new booking`;
+  const whose = forStaff ? "Your" : `${b.staffName}'s`;
+  const title =
+    kind === "cancelled"
+      ? `${whose} booking with ${b.customerName} is cancelled`
+      : kind === "moved"
+        ? `${whose} booking with ${b.customerName} has moved`
+        : b.reassignedFrom
+          ? forStaff
+            ? `${b.customerName} is now with you`
+            : `${b.customerName} is now with ${b.staffName}`
+          : forStaff
+            ? `New booking: ${b.customerName}`
+            : `${b.staffName} has a new booking`;
+  const accent = kind === "cancelled" ? color.held : color.ledger;
   const rest = b.priceKobo - b.depositKobo;
   return (
     <Layout
@@ -416,13 +431,28 @@ export function TeamBookingEmail({
           : `You're getting this copy because you own ${b.businessName} on OpenHour.`
       }
     >
-      <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
-        {b.reassignedFrom ? "Booking handed over" : "New booking"}
+      <Text style={{ ...label, color: accent, fontWeight: 600 }}>
+        {kind === "cancelled"
+          ? "Booking cancelled"
+          : kind === "moved"
+            ? "Booking moved"
+            : b.reassignedFrom
+              ? "Booking handed over"
+              : "New booking"}
       </Text>
       <Heading as="h1" style={h1}>
         {title}
       </Heading>
-      {b.reassignedFrom ? (
+      {kind === "cancelled" ? (
+        <Text style={p}>
+          {b.cancelledLine ?? "It was cancelled."} The time is free again.
+        </Text>
+      ) : kind === "moved" && b.movedFrom ? (
+        <Text style={p}>
+          It was {formatInstant(b.movedFrom, b.timezone, "day-time")}. The new
+          time is below, and the customer has been told.
+        </Text>
+      ) : b.reassignedFrom ? (
         <Text style={p}>
           It was with {b.reassignedFrom}, who isn&apos;t available then. Same
           time; the customer has been told.
@@ -432,7 +462,7 @@ export function TeamBookingEmail({
         style={{
           backgroundColor: color.surface,
           border: `1px solid ${color.rule}`,
-          borderLeft: `4px solid ${color.ledger}`,
+          borderLeft: `4px solid ${accent}`,
           borderRadius: 6,
           padding: "16px 20px 4px",
           margin: "16px 0 20px",

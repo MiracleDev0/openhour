@@ -38,7 +38,16 @@ export type BookingForTeam = {
    * byUserId: whoever made it, who doesn't need telling. reassignedFrom: it
    * was handed over from this person.
    */
-  data: { bookingId: string; byUserId?: string; reassignedFrom?: string };
+  data: {
+    bookingId: string;
+    byUserId?: string;
+    reassignedFrom?: string;
+    /** New (the default), moved or cancelled. */
+    kind?: "new" | "moved" | "cancelled";
+    /** A move: the old start and the new one. */
+    movedFrom?: string;
+    startsAt?: string;
+  };
 };
 export type StaffInvited = {
   name: "team/invited";
