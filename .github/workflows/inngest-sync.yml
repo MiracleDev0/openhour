@@ -1,14 +1,27 @@
 name: Sync Inngest
 
-# Inngest only runs functions it knows about. After each production deploy,
-# tell it to read the live function list again, so new jobs start at once.
+# Inngest only runs functions it knows about. After each push to main, wait
+# for Vercel to put that commit live, then tell Inngest to read the function
+# list again, so new jobs start at once. (Vercel doesn't report deployments to
+# GitHub here, so this can't wait on a deployment event.)
 on:
-  deployment_status:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   sync:
-    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
+      - name: Wait for this commit to be live
+        run: |
+          for i in $(seq 1 80); do
+            live=$(curl -fsS https://openhour-nine.vercel.app/api/version | jq -r .sha || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then echo "Live: $live"; exit 0; fi
+            echo "Live is ${live:-unknown}; waiting for $GITHUB_SHA"
+            sleep 15
+          done
+          echo "Didn't see the commit go live in 20 minutes; syncing anyway."
       - name: Register functions with Inngest
         run: curl --fail-with-body -sS -X PUT "https://openhour-nine.vercel.app/api/inngest"

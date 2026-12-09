@@ -273,6 +273,7 @@ export async function getStaffMember(businessId: string, staffId: string) {
         id: timeOff.id,
         period: timeOff.period,
         reason: timeOff.reason,
+        addedByRole: timeOff.addedByRole,
       })
       .from(timeOff)
       .where(

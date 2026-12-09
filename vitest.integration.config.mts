@@ -7,6 +7,8 @@ import { defineConfig } from "vitest/config";
 // Neon dev branch in .env locally. Never point DATABASE_URL at production.
 if (!process.env.DATABASE_URL && existsSync(".env"))
   process.loadEnvFile(".env");
+// Test bookings must never reach the real Inngest.
+process.env.NO_BACKGROUND_JOBS = "1";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],

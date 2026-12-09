@@ -51,7 +51,8 @@ export function can(role: Role, permission: Permission): boolean {
 /**
  * Whether `actor` can change a team member's profile, hours or time off.
  * The owner can change anyone's. A manager can change staff and people who
- * don't sign in, and their own; never the owner's or another manager's.
+ * don't sign in; never their own (their hours and days off are the owner's
+ * call), the owner's, or another manager's.
  */
 export function canManagePerson(
   actor: { role: Role; userId: string },
@@ -59,8 +60,18 @@ export function canManagePerson(
 ): boolean {
   if (!can(actor.role, "team.manage")) return false;
   if (actor.role === "owner") return true;
-  if (target.userId && target.userId === actor.userId) return true;
+  if (target.userId && target.userId === actor.userId) return false;
   return target.role === null || target.role === "staff";
+}
+
+/**
+ * Whether `actor` can undo a decision (lift a suspension, remove time off)
+ * made by someone in `decidedBy`: a manager can't overrule the owner. A
+ * decision from before this was recorded (null) is anyone's to undo.
+ */
+export function canOverrule(actor: Role, decidedBy: string | null): boolean {
+  if (actor === "owner") return true;
+  return decidedBy !== "owner";
 }
 
 /**

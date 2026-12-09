@@ -170,6 +170,7 @@ export async function bookSlot(
           staffId: input.staffId,
           serviceId: svc.id,
           customerId: person.id,
+          customerName: input.customer.name,
           startsAt: start,
           endsAt: ends,
           blocked: {

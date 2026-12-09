@@ -73,6 +73,7 @@ export async function removeFromTeam(form: FormData): Promise<void> {
         suspendedFrom: null,
         suspendedUntil: null,
         suspensionNote: null,
+        suspendedByRole: null,
       })
       .where(and(eq(staff.id, staffId), eq(staff.businessId, ctx.businessId)))
       .returning({ name: staff.displayName });
