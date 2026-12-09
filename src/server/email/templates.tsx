@@ -376,6 +376,106 @@ export function StaffInviteEmail({ i }: { i: InviteEmailData }) {
   );
 }
 
+export type TeamBookingEmailData = BookingEmailData & {
+  customerPhone: string | null;
+  customerEmail: string | null;
+  /** "Booked online", "Walk-in, added by Grace Bello", … */
+  source: string;
+  /** Opens the booking in the dashboard. */
+  dashboardLink: string;
+  /** Set when it was handed over from someone else. */
+  reassignedFrom?: string;
+};
+
+/**
+ * To the team: the staff member it's with, or the owner's copy. `forStaff`
+ * says which, so the wording fits whoever reads it.
+ */
+export function TeamBookingEmail({
+  b,
+  forStaff,
+}: {
+  b: TeamBookingEmailData;
+  forStaff: boolean;
+}) {
+  const when = `${formatInstant(b.startsAt, b.timezone, "day-time")}`;
+  const title = b.reassignedFrom
+    ? forStaff
+      ? `${b.customerName} is now with you`
+      : `${b.customerName} is now with ${b.staffName}`
+    : forStaff
+      ? `New booking: ${b.customerName}`
+      : `${b.staffName} has a new booking`;
+  const rest = b.priceKobo - b.depositKobo;
+  return (
+    <Layout
+      preview={`${b.serviceName} with ${b.customerName}, ${when}`}
+      footer={
+        forStaff
+          ? `You're getting this because you're on the team at ${b.businessName} on OpenHour.`
+          : `You're getting this copy because you own ${b.businessName} on OpenHour.`
+      }
+    >
+      <Text style={{ ...label, color: color.ledger, fontWeight: 600 }}>
+        {b.reassignedFrom ? "Booking handed over" : "New booking"}
+      </Text>
+      <Heading as="h1" style={h1}>
+        {title}
+      </Heading>
+      {b.reassignedFrom ? (
+        <Text style={p}>
+          It was with {b.reassignedFrom}, who isn&apos;t available then. Same
+          time; the customer has been told.
+        </Text>
+      ) : null}
+      <Section
+        style={{
+          backgroundColor: color.surface,
+          border: `1px solid ${color.rule}`,
+          borderLeft: `4px solid ${color.ledger}`,
+          borderRadius: 6,
+          padding: "16px 20px 4px",
+          margin: "16px 0 20px",
+        }}
+      >
+        <Row name="When">
+          {formatInstant(b.startsAt, b.timezone, "long")}
+          <br />
+          {formatInstant(b.startsAt, b.timezone)}–
+          {formatInstant(b.endsAt, b.timezone)} ({zoneCity(b.timezone)} time)
+        </Row>
+        <Row name="What">
+          {b.serviceName} with {b.staffName}
+        </Row>
+        <Row name="Customer">
+          {b.customerName}
+          {b.customerPhone ? (
+            <>
+              <br />
+              {b.customerPhone}
+            </>
+          ) : null}
+          {b.customerEmail ? (
+            <>
+              <br />
+              {b.customerEmail}
+            </>
+          ) : null}
+        </Row>
+        <Row name="Price">
+          {!b.depositKobo
+            ? `${formatNaira(b.priceKobo)}, paid there`
+            : `${formatNaira(b.depositKobo)} deposit${b.depositPaid ? " paid" : ""}${rest > 0 ? `, ${formatNaira(rest)} there` : ""}`}
+        </Row>
+        <Row name="How">{b.source}</Row>
+      </Section>
+      <Button href={b.dashboardLink} style={button}>
+        Open in OpenHour
+      </Button>
+    </Layout>
+  );
+}
+
 /** HTML and a plain-text version of an email. */
 export async function renderEmail(node: ReactNode) {
   const html = await render(node);

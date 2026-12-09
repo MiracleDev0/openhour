@@ -585,11 +585,20 @@ export async function reassignBooking(
       },
     );
     if (!result.ok) return result;
-    if (result.notify)
+    if (result.notify) {
       await emit({
         name: "booking/reassigned",
         data: { bookingId: input.bookingId, fromStaffName: result.notify },
       });
+      await emit({
+        name: "booking/team",
+        data: {
+          bookingId: input.bookingId,
+          byUserId: input.actor.id,
+          reassignedFrom: result.notify,
+        },
+      });
+    }
     await announceBooking(db, input.bookingId, "updated");
     return { ok: true };
   } catch (error) {

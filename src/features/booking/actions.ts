@@ -157,6 +157,7 @@ export async function createBooking(
       name: "booking/confirmed",
       data: { bookingId: result.bookingId },
     });
+    await emit({ name: "booking/team", data: { bookingId: result.bookingId } });
   }
   if (needsDeposit && !result.duplicate) {
     // Starts the timer that frees the time if the deposit isn't paid.

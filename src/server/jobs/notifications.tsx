@@ -5,7 +5,9 @@ import "server-only";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { calendarFile } from "@/core/ics";
 import { nearestSlots } from "@/core/availability";
-import { formatInstant, todayIn } from "@/core/time";
+import { describeEvent } from "@/core/booking-history";
+import { teamRecipients } from "@/core/team-recipients";
+import { formatInstant, instantToWallClock, todayIn } from "@/core/time";
 import {
   getAvailability,
   getBookableService,
@@ -19,6 +21,7 @@ import {
   business,
   customer,
   invitation,
+  member,
   organization,
   payment,
   service,
@@ -33,6 +36,7 @@ import {
   BookingReminderEmail,
   renderEmail,
   StaffInviteEmail,
+  TeamBookingEmail,
   type BookingEmailData,
   type RebookOption,
 } from "../email/templates";
@@ -41,6 +45,7 @@ import {
   inngest,
   type BookingCancelled,
   type BookingConfirmed,
+  type BookingForTeam,
   type BookingReassigned,
   type BookingRescheduled,
   type StaffInvited,
@@ -68,6 +73,7 @@ async function loadBooking(db: Database, bookingId: string) {
       staffName: staff.displayName,
       customerName: customer.name,
       customerEmail: customer.email,
+      customerPhone: customer.phone,
       businessName: organization.name,
       businessSlug: organization.slug,
       businessPhone: business.phone,
@@ -276,6 +282,98 @@ export async function sendBookingEmail(
   return { startsAt: row.startsAt.toISOString(), sent };
 }
 
+/**
+ * Emails the team about a confirmed booking: the staff member it's with, and
+ * a copy for the owner, each with a button that opens it in the dashboard.
+ * Returns how many were sent, or null if the booking isn't confirmed now.
+ */
+export async function sendTeamBookingEmails(
+  { db, mailer }: Deps,
+  bookingId: string,
+  opts: { byUserId?: string; reassignedFrom?: string } = {},
+): Promise<{ sent: number } | null> {
+  const loaded = await loadBooking(db, bookingId);
+  if (!loaded || loaded.row.status !== "confirmed") return null;
+  const { row, data } = loaded;
+
+  const [withStaff] = await db
+    .select({ userId: user.id, email: user.email })
+    .from(staff)
+    .innerJoin(user, eq(user.id, staff.userId))
+    .where(eq(staff.id, row.staffId));
+  const owners = await db
+    .select({ userId: user.id, email: user.email })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(
+      and(eq(member.organizationId, row.businessId), eq(member.role, "owner")),
+    );
+  const to = teamRecipients({
+    staff: withStaff ?? null,
+    owners,
+    byUserId: opts.byUserId,
+  });
+  if (!to.length) return { sent: 0 };
+
+  // How it came in, as the booking's history puts it.
+  const [created] = await db
+    .select({
+      type: bookingEvent.type,
+      toStatus: bookingEvent.toStatus,
+      actorType: bookingEvent.actorType,
+      actorName: user.name,
+      data: bookingEvent.data,
+    })
+    .from(bookingEvent)
+    .leftJoin(user, eq(user.id, bookingEvent.actorId))
+    .where(
+      and(
+        eq(bookingEvent.bookingId, bookingId),
+        eq(bookingEvent.type, "created"),
+      ),
+    )
+    .limit(1);
+  const source =
+    created && (created.data as { via?: string } | null)?.via === "dashboard"
+      ? describeEvent(created)
+      : "Booked online";
+
+  const day = instantToWallClock(row.startsAt, row.timezone).date;
+  const b = {
+    ...data,
+    customerPhone: row.customerPhone,
+    customerEmail: row.customerEmail,
+    source,
+    dashboardLink: absoluteUrl(`/dashboard?day=${day}&booking=${row.id}`),
+    reassignedFrom: opts.reassignedFrom,
+  };
+  const when = formatInstant(row.startsAt, row.timezone, "day-time");
+  let sent = 0;
+  for (const r of to) {
+    const content = await renderEmail(
+      <TeamBookingEmail b={b} forStaff={r.forStaff} />,
+    );
+    const prefix = opts.reassignedFrom ? "Handed over" : "New booking";
+    const subject = r.forStaff
+      ? `${prefix}: ${row.customerName}, ${row.serviceName}, ${when}`
+      : `${prefix} for ${row.staffName}: ${row.customerName}, ${row.serviceName}, ${when}`;
+    const result = await mailer.send({
+      to: r.email,
+      subject,
+      fromName: `${row.businessName} on OpenHour`,
+      ...content,
+    });
+    if (result.sent) sent++;
+  }
+  await db.insert(bookingEvent).values({
+    bookingId,
+    type: "team_email",
+    actorType: "system",
+    data: { sent: sent > 0, count: sent },
+  });
+  return { sent };
+}
+
 /** Emails the newest working invite link for a staff member. */
 export async function sendInviteEmail(
   { db, mailer }: Deps,
@@ -442,6 +540,25 @@ export function notificationFunctions(deps: Deps) {
     },
   );
 
+  /** The staff member and the owner hear about a booking. */
+  const teamEmail = inngest.createFunction(
+    {
+      id: "booking-team-email",
+      triggers: [{ event: "booking/team" }],
+      // Online bookings can be reported confirmed more than once.
+      idempotency:
+        'event.data.bookingId + ":" + (has(event.data.reassignedFrom) ? event.data.reassignedFrom : "new")',
+      cancelOn: [{ event: "booking/cancelled", match: "data.bookingId" }],
+    },
+    async ({ event, step }) => {
+      const { bookingId, byUserId, reassignedFrom } =
+        event.data as BookingForTeam["data"];
+      return step.run("send-team", () =>
+        sendTeamBookingEmails(deps, bookingId, { byUserId, reassignedFrom }),
+      );
+    },
+  );
+
   const inviteEmail = inngest.createFunction(
     { id: "staff-invite-email", triggers: [{ event: "team/invited" }] },
     async ({ event, step }) => {
@@ -456,5 +573,6 @@ export function notificationFunctions(deps: Deps) {
     reassignedEmail,
     cancellationEmail,
     inviteEmail,
+    teamEmail,
   ];
 }

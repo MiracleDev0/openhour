@@ -31,6 +31,15 @@ export type BookingReassigned = {
   /** fromStaffName: who the booking was with, for the email. */
   data: { bookingId: string; fromStaffName: string };
 };
+export type BookingForTeam = {
+  name: "booking/team";
+  /**
+   * Tell the staff member it's with, and the owner, about a booking.
+   * byUserId: whoever made it, who doesn't need telling. reassignedFrom: it
+   * was handed over from this person.
+   */
+  data: { bookingId: string; byUserId?: string; reassignedFrom?: string };
+};
 export type StaffInvited = {
   name: "team/invited";
   /** The invite link itself never leaves our database. */
@@ -42,6 +51,7 @@ export type AppEvent =
   | BookingCancelled
   | BookingRescheduled
   | BookingReassigned
+  | BookingForTeam
   | StaffInvited;
 
 /**
