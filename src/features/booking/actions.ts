@@ -29,6 +29,7 @@ import {
   getBookingByToken,
   hashToken,
 } from "./queries";
+import { demoEmailCheck, visitorIpHash } from "@/features/demo/email-caps";
 import { customerDetailsSchema, slotChoiceSchema } from "./schema";
 
 type Details = { name: string; email: string; phone: string };
@@ -128,6 +129,11 @@ export async function createBooking(
   }
 
   const holdExpiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000);
+  // Demo bookings email real people, within a few a day each.
+  const ipHash = biz.isDemo ? await visitorIpHash() : null;
+  const emailCustomer = biz.isDemo
+    ? (await demoEmailCheck(db, { email: details.data.email, ipHash })).send
+    : true;
   let result;
   try {
     result = await bookSlot(db, {
@@ -144,7 +150,8 @@ export async function createBooking(
         : { status: "confirmed" as const }),
       manageTokenHash: hashToken(token),
       idempotencyKey: key,
-      source: { via: "booking-page", staffChoice },
+      source: { via: "booking-page", staffChoice, ...(ipHash && { ipHash }) },
+      emailCustomer,
     });
   } catch (error) {
     console.error("create booking failed", error);
@@ -196,6 +203,10 @@ export async function payDeposit(
   if (!b.holdRunning) {
     refresh();
     return { error: "This time isn't being held any more." };
+  }
+  // Demo businesses take test payments only, never a real card.
+  if (b.isDemo && !process.env.PAYSTACK_SECRET_KEY?.startsWith("sk_test_")) {
+    return { error: "Payments are switched off in the demo right now." };
   }
 
   let checkout: string;

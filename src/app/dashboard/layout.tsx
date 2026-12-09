@@ -7,6 +7,7 @@ import {
 } from "@/features/dashboard/components/nav";
 import { Shortcuts } from "@/features/dashboard/components/shortcuts";
 import { can, ROLE_LABEL, type Role } from "@/core/permissions";
+import { DashboardDemoBanner } from "@/features/demo/components/demo-banner";
 import { requireBusiness } from "@/server/authz";
 
 const DAY_TO_DAY: NavItem[] = [
@@ -56,6 +57,13 @@ async function BusinessName() {
       {ctx.businessName}
     </span>
   );
+}
+
+async function DemoNote() {
+  const ctx = await requireBusiness();
+  return ctx.isDemo ? (
+    <DashboardDemoBanner businessName={ctx.businessName} />
+  ) : null;
 }
 
 async function Account() {
@@ -127,7 +135,12 @@ export default function DashboardLayout({
           </form>
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-8 sm:px-8 lg:py-10">{children}</main>
+      <main className="min-w-0 px-4 py-8 sm:px-8 lg:py-10">
+        <Suspense fallback={null}>
+          <DemoNote />
+        </Suspense>
+        {children}
+      </main>
       <Shortcuts />
     </div>
   );

@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { buttonVariants } from "@/ui/button";
+import { Suspense } from "react";
+import { DEMO_BUSINESSES } from "@/features/demo/data";
+import { openDemoDashboard } from "@/features/demo/actions";
+import { DemoUnavailable } from "@/features/demo/components/demo-unavailable";
+import { Button, buttonVariants } from "@/ui/button";
 import { StatusTag } from "@/ui/status";
 import { Wordmark } from "@/ui/wordmark";
 
@@ -55,6 +59,12 @@ export default function Home() {
             <Link href="/sign-up" className={buttonVariants({ size: "lg" })}>
               Set up your business
             </Link>
+            <a
+              href="#demo"
+              className={buttonVariants({ variant: "secondary", size: "lg" })}
+            >
+              Try the demo
+            </a>
           </div>
         </div>
 
@@ -87,6 +97,49 @@ export default function Home() {
           </ol>
         </section>
       </main>
+
+      <section
+        id="demo"
+        aria-labelledby="demo-title"
+        className="scroll-mt-4 border-t border-rule py-10 sm:py-14"
+      >
+        <h2 id="demo-title" className="font-display text-display text-ink">
+          Try it with a sample business
+        </h2>
+        <p className="mt-2 max-w-xl text-sm text-ink-2">
+          Book an appointment as a customer, then open the owner&apos;s
+          dashboard and watch it arrive. No sign-up. Payments use
+          Paystack&apos;s test card, so nothing is charged, and everything
+          resets overnight.
+        </p>
+        <Suspense fallback={null}>
+          <DemoUnavailable />
+        </Suspense>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+          {DEMO_BUSINESSES.map((b) => (
+            <li
+              key={b.slug}
+              className="flex flex-col rounded-md border border-rule bg-surface p-5"
+            >
+              <h3 className="font-display text-xl">{b.name}</h3>
+              <p className="mt-1 flex-1 text-sm text-ink-2">{b.about}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link
+                  href={`/${b.slug}`}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  Book as a customer
+                </Link>
+                <form action={openDemoDashboard.bind(null, b.slug)}>
+                  <Button type="submit" variant="secondary" size="sm">
+                    Open the dashboard
+                  </Button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

@@ -53,6 +53,7 @@ export async function getBookingBusiness(slug: string) {
       minNoticeMin: business.minNoticeMin,
       maxAdvanceDays: business.maxAdvanceDays,
       cancelWindowHours: business.cancelWindowHours,
+      isDemo: business.isDemo,
     })
     .from(organization)
     .innerJoin(business, eq(business.id, organization.id))
@@ -236,6 +237,8 @@ export async function getBookingByToken(slug: string, token: string) {
       businessAddress: business.address,
       timezone: business.timezone,
       cancelWindowHours: business.cancelWindowHours,
+      isDemo: business.isDemo,
+      emailCustomer: booking.emailCustomer,
     })
     .from(booking)
     .innerJoin(service, eq(service.id, booking.serviceId))

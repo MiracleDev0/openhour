@@ -12,6 +12,7 @@ import {
   hashToken,
 } from "@/features/booking/queries";
 import { slotChoiceSchema } from "@/features/booking/schema";
+import { demoEmailCheck, visitorIpHash } from "@/features/demo/email-caps";
 import { fieldErrors, formText, type FormState } from "@/lib/form";
 import { requireBusiness } from "@/server/authz";
 import { bookSlot } from "@/server/booking";
@@ -136,6 +137,10 @@ export async function createDeskBooking(
     return taken;
   }
 
+  // Demo bookings email real people, within a few a day each.
+  const ipHash = biz.isDemo ? await visitorIpHash() : null;
+  const emailCustomer =
+    !biz.isDemo || (await demoEmailCheck(db, { email, ipHash })).send;
   let result;
   try {
     result = await bookSlot(db, {
@@ -149,7 +154,8 @@ export async function createDeskBooking(
       status: "confirmed",
       manageTokenHash: hashToken(bookingLinkToken(biz.id, key)),
       idempotencyKey: key,
-      source: { via: "dashboard", channel },
+      source: { via: "dashboard", channel, ...(ipHash && { ipHash }) },
+      emailCustomer,
     });
   } catch (error) {
     console.error("desk booking failed", error);

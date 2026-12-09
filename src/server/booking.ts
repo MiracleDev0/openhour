@@ -46,6 +46,8 @@ export type BookSlotInput = {
   idempotencyKey: string;
   /** Recorded in the booking's history. */
   source: Record<string, unknown>;
+  /** False when the customer isn't to be emailed (a demo booking over its cap). */
+  emailCustomer?: boolean;
   now?: Date;
 };
 
@@ -183,6 +185,7 @@ export async function bookSlot(
           depositKobo: svc.depositKobo,
           manageTokenHash: input.manageTokenHash,
           idempotencyKey: input.idempotencyKey,
+          emailCustomer: input.emailCustomer ?? true,
         })
         .returning({ id: booking.id });
 
