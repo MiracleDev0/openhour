@@ -54,7 +54,7 @@ The lesson was that "the tests pass" and "it works in production" can fail for r
 
 - **259** unit tests, **57** integration tests against a real Postgres, and **38** end-to-end tests run on both a desktop and a phone, all in CI on every pull request
 - **25** simultaneous bookings for one slot: **1** succeeds
-- Lighthouse on the booking page (mobile): **100** accessibility, **100** best practices
+- Lighthouse on the live booking page (mobile): **96–100** performance, **100** accessibility, **100** best practices. Performance started at 51–76; trimming the fonts from 345 KB to 63 KB and serving the demo note from the page's cache brought it up.
 - **14** database migrations and nearly **40** pull requests
 
 ## What I learned
