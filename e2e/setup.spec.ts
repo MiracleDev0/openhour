@@ -13,6 +13,9 @@ test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
 test("an owner manages services, staff, hours, time off and rules", async ({
   page,
 }) => {
+  // Over a dozen saves against the database: close to the default limit on a
+  // slow connection.
+  test.slow();
   const { slug } = await onboardedOwner(page);
   const nav = page.getByRole("navigation", { name: "Main" });
 
