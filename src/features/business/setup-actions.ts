@@ -562,3 +562,24 @@ export async function savePolicies(
   updateTag(businessTag(ctx.businessId));
   return { values, saved: true };
 }
+
+/** Settings: whether the owner gets a copy of the team's booking emails. */
+export async function saveEmailCopies(
+  _: FormState<{ ownerEmailCopies: string }>,
+  form: FormData,
+): Promise<FormState<{ ownerEmailCopies: string }>> {
+  const ctx = await requirePermission("business.settings");
+  const on = form.get("ownerEmailCopies") === "on";
+  const values = { ownerEmailCopies: on ? "on" : "" };
+  try {
+    await db
+      .update(business)
+      .set({ ownerEmailCopies: on })
+      .where(eq(business.id, ctx.businessId));
+  } catch (error) {
+    console.error("save email copies failed", error);
+    return { values, formError: SAVE_FAILED };
+  }
+  updateTag(businessTag(ctx.businessId));
+  return { values, saved: true };
+}

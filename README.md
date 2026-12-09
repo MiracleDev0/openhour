@@ -62,6 +62,12 @@ Confirmation, reminder, cancellation and staff invite emails are written with Re
 - Every send re-reads the booking first, so a cancelled or moved booking never gets a stale reminder, even if the cancellation and the timer cross.
 - A cancellation sends a calendar file with the same event ID, so calendars remove the appointment.
 - When the business cancels (not the customer), the email says sorry, gives the reason, and offers the three nearest free times for the same service as one-tap links to book them, with the same person when they're free.
+- The team hears about every new booking, whether it came in online (with or without a deposit) or was added at the desk. So do bookings handed over from someone who is suspended or has left, and every move or cancellation of a confirmed booking. A move says the old time; a cancellation says who cancelled and why.
+  - The staff member it's with gets an email, if they sign in.
+  - The owner gets a copy that names the staff member.
+  - Both emails include the customer's contact details and an "Open in OpenHour" button that opens the booking in the dashboard, through sign-in if needed.
+  - Whoever made the booking or the change isn't emailed about it, and an owner who is also the staff member gets one email, not two.
+  - The owner can turn off their copies in Settings ("Emails to you"). Bookings with the owner themselves still reach them. [`src/core/team-recipients.ts`](src/core/team-recipients.ts) has the rule.
 
 [`tests/integration/notifications.test.ts`](tests/integration/notifications.test.ts) runs the functions with Inngest's test engine against a real database and a fake inbox. Without Gmail configured, emails are skipped and logged.
 

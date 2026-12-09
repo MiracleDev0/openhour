@@ -80,6 +80,11 @@ export const business = pgTable(
     maxAdvanceDays: smallint("max_advance_days").notNull().default(60),
     /** Free cancellation up to this many hours before. */
     cancelWindowHours: smallint("cancel_window_hours").notNull().default(24),
+    /**
+     * The owner gets a copy of every booking, move and cancellation email the
+     * team gets. Bookings with the owner themselves are always emailed.
+     */
+    ownerEmailCopies: boolean("owner_email_copies").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

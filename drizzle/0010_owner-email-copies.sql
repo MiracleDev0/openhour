@@ -1,0 +1,1 @@
+ALTER TABLE "business" ADD COLUMN "owner_email_copies" boolean DEFAULT true NOT NULL;

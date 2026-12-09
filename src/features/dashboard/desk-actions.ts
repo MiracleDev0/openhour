@@ -164,5 +164,10 @@ export async function createDeskBooking(
       name: "booking/confirmed",
       data: { bookingId: result.bookingId },
     });
+  if (!result.duplicate)
+    await emit({
+      name: "booking/team",
+      data: { bookingId: result.bookingId, byUserId: ctx.user.id },
+    });
   redirect(done(result.bookingId));
 }

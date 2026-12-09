@@ -99,10 +99,19 @@ test("an owner manages services, staff, hours, time off and rules", async ({
     page.getByRole("region", { name: "Business details" }).getByRole("status"),
   ).toHaveText("Saved.");
 
+  // A busy owner turns off their copies of the team's booking emails.
+  const emails = page.getByRole("region", { name: "Emails to you" });
+  await emails.getByLabel("Email me about every booking").uncheck();
+  await emails.getByRole("button", { name: "Save" }).click();
+  await expect(emails.getByRole("status")).toHaveText("Saved.");
+
   await page.reload();
   await expect(field(page, "When can customers cancel for free?")).toHaveValue(
     "48",
   );
+  await expect(
+    page.getByLabel("Email me about every booking"),
+  ).not.toBeChecked();
 
   // ── Public page reflects all of it ──
   await page.goto(`/${slug}`);

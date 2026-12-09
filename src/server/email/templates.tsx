@@ -376,6 +376,136 @@ export function StaffInviteEmail({ i }: { i: InviteEmailData }) {
   );
 }
 
+export type TeamBookingEmailData = BookingEmailData & {
+  customerPhone: string | null;
+  customerEmail: string | null;
+  /** "Booked online", "Walk-in, added by Grace Bello", … */
+  source: string;
+  /** Opens the booking in the dashboard. */
+  dashboardLink: string;
+  /** Set when it was handed over from someone else. */
+  reassignedFrom?: string;
+  /** A move: when it was before. */
+  movedFrom?: Date;
+  /** A cancellation: "Cancelled by the customer: running late", … */
+  cancelledLine?: string;
+};
+
+export type TeamEmailKind = "new" | "moved" | "cancelled";
+
+/**
+ * To the team: the staff member it's with, or the owner's copy. `forStaff`
+ * says which, so the wording fits whoever reads it.
+ */
+export function TeamBookingEmail({
+  b,
+  forStaff,
+  kind = "new",
+}: {
+  b: TeamBookingEmailData;
+  forStaff: boolean;
+  kind?: TeamEmailKind;
+}) {
+  const when = `${formatInstant(b.startsAt, b.timezone, "day-time")}`;
+  const whose = forStaff ? "Your" : `${b.staffName}'s`;
+  const title =
+    kind === "cancelled"
+      ? `${whose} booking with ${b.customerName} is cancelled`
+      : kind === "moved"
+        ? `${whose} booking with ${b.customerName} has moved`
+        : b.reassignedFrom
+          ? forStaff
+            ? `${b.customerName} is now with you`
+            : `${b.customerName} is now with ${b.staffName}`
+          : forStaff
+            ? `New booking: ${b.customerName}`
+            : `${b.staffName} has a new booking`;
+  const accent = kind === "cancelled" ? color.held : color.ledger;
+  const rest = b.priceKobo - b.depositKobo;
+  return (
+    <Layout
+      preview={`${b.serviceName} with ${b.customerName}, ${when}`}
+      footer={
+        forStaff
+          ? `You're getting this because you're on the team at ${b.businessName} on OpenHour.`
+          : `You're getting this copy because you own ${b.businessName} on OpenHour.`
+      }
+    >
+      <Text style={{ ...label, color: accent, fontWeight: 600 }}>
+        {kind === "cancelled"
+          ? "Booking cancelled"
+          : kind === "moved"
+            ? "Booking moved"
+            : b.reassignedFrom
+              ? "Booking handed over"
+              : "New booking"}
+      </Text>
+      <Heading as="h1" style={h1}>
+        {title}
+      </Heading>
+      {kind === "cancelled" ? (
+        <Text style={p}>
+          {b.cancelledLine ?? "It was cancelled."} The time is free again.
+        </Text>
+      ) : kind === "moved" && b.movedFrom ? (
+        <Text style={p}>
+          It was {formatInstant(b.movedFrom, b.timezone, "day-time")}. The new
+          time is below, and the customer has been told.
+        </Text>
+      ) : b.reassignedFrom ? (
+        <Text style={p}>
+          It was with {b.reassignedFrom}, who isn&apos;t available then. Same
+          time; the customer has been told.
+        </Text>
+      ) : null}
+      <Section
+        style={{
+          backgroundColor: color.surface,
+          border: `1px solid ${color.rule}`,
+          borderLeft: `4px solid ${accent}`,
+          borderRadius: 6,
+          padding: "16px 20px 4px",
+          margin: "16px 0 20px",
+        }}
+      >
+        <Row name="When">
+          {formatInstant(b.startsAt, b.timezone, "long")}
+          <br />
+          {formatInstant(b.startsAt, b.timezone)}–
+          {formatInstant(b.endsAt, b.timezone)} ({zoneCity(b.timezone)} time)
+        </Row>
+        <Row name="What">
+          {b.serviceName} with {b.staffName}
+        </Row>
+        <Row name="Customer">
+          {b.customerName}
+          {b.customerPhone ? (
+            <>
+              <br />
+              {b.customerPhone}
+            </>
+          ) : null}
+          {b.customerEmail ? (
+            <>
+              <br />
+              {b.customerEmail}
+            </>
+          ) : null}
+        </Row>
+        <Row name="Price">
+          {!b.depositKobo
+            ? `${formatNaira(b.priceKobo)}, paid there`
+            : `${formatNaira(b.depositKobo)} deposit${b.depositPaid ? " paid" : ""}${rest > 0 ? `, ${formatNaira(rest)} there` : ""}`}
+        </Row>
+        <Row name="How">{b.source}</Row>
+      </Section>
+      <Button href={b.dashboardLink} style={button}>
+        Open in OpenHour
+      </Button>
+    </Layout>
+  );
+}
+
 /** HTML and a plain-text version of an email. */
 export async function renderEmail(node: ReactNode) {
   const html = await render(node);

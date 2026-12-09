@@ -202,6 +202,10 @@ export async function settlePayment(
       name: "booking/confirmed",
       data: { bookingId: paidFor.bookingId },
     });
+    await emit({
+      name: "booking/team",
+      data: { bookingId: paidFor.bookingId },
+    });
     await announceBooking(db, paidFor.bookingId, "updated");
   }
   if (outcome !== "refund") return outcome;

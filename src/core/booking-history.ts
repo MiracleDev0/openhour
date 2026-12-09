@@ -37,6 +37,7 @@ const EMAILS: Record<string, string> = {
   reassign_email: "New-person email",
   reminder_email: "Reminder email",
   cancellation_email: "Cancellation email",
+  team_email: "Team email",
 };
 
 /** "Cancelled by Grace Bello: Stylist is ill", "Deposit paid", … */
