@@ -257,8 +257,12 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
             hrefFor={(id) => dayHref(day, today, id)}
           />
           <p className="mt-2 text-xs text-ink-2">
-            Times in {zone.replaceAll("_", " ")}. Press ? for keyboard
-            shortcuts.
+            Times in {zone.replaceAll("_", " ")}.
+            {/* Phones and most tablets have no keyboard to press it on. */}
+            <span className="hidden lg:inline">
+              {" "}
+              Press ? for keyboard shortcuts.
+            </span>
           </p>
         </section>
       ) : (
