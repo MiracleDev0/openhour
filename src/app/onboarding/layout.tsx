@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { signOut } from "@/features/auth/actions";
-import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { Wordmark } from "@/ui/wordmark";
 
 export const metadata: Metadata = {
@@ -17,9 +17,9 @@ export default function OnboardingLayout({
       <header className="flex h-16 items-center justify-between border-b border-rule">
         <Wordmark />
         <form action={signOut}>
-          <Button type="submit" variant="ghost" size="sm">
+          <SubmitButton pendingLabel="Signing out…" variant="ghost" size="sm">
             Sign out
-          </Button>
+          </SubmitButton>
         </form>
       </header>
       <main className="pt-8 sm:pt-12">{children}</main>

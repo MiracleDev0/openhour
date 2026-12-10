@@ -19,7 +19,7 @@ export function AcceptInviteForm({
         type="submit"
         size="lg"
         className="w-full"
-        disabled={pending}
+        pending={pending}
         aria-busy={pending}
       >
         {pending ? "Joining…" : `Join ${businessName}`}

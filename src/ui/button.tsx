@@ -28,8 +28,25 @@ export const buttonVariants = cva(
   },
 );
 
-type ButtonProps = ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean };
+/** A small turning ring in the current text colour. Still if motion is reduced. */
+export function Spinner({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin",
+        className,
+      )}
+    />
+  );
+}
+
+export type ButtonProps = ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    /** Waiting on the server: shows a spinner and can't be pressed again. */
+    pending?: boolean;
+  };
 
 export function Button({
   className,
@@ -37,14 +54,30 @@ export function Button({
   size,
   asChild,
   type,
+  pending,
+  disabled,
+  children,
   ...props
 }: ButtonProps) {
-  const Comp = asChild ? Slot.Root : "button";
+  if (asChild)
+    return (
+      <Slot.Root
+        className={cn(buttonVariants({ variant, size }), className)}
+        {...props}
+      >
+        {children}
+      </Slot.Root>
+    );
   return (
-    <Comp
-      type={asChild ? undefined : (type ?? "button")}
+    <button
+      type={type ?? "button"}
       className={cn(buttonVariants({ variant, size }), className)}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
       {...props}
-    />
+    >
+      {pending ? <Spinner /> : null}
+      {children}
+    </button>
   );
 }

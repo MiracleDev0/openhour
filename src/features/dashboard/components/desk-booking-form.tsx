@@ -142,7 +142,7 @@ export function DeskBookingForm({
         <Button
           type="submit"
           size="lg"
-          disabled={pending}
+          pending={pending}
           aria-busy={pending || undefined}
         >
           {pending ? "Adding…" : "Add booking"}

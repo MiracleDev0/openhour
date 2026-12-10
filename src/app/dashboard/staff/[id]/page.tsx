@@ -35,7 +35,8 @@ import {
   SuspensionStatus,
 } from "@/features/team/components/suspend";
 import { requirePermissionPage } from "@/server/authz";
-import { Button, buttonVariants } from "@/ui/button";
+import { buttonVariants } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 
 export const metadata: Metadata = { title: "Staff member" };
 
@@ -192,14 +193,13 @@ async function StaffMember({
                     {canOverrule(ctx.role, t.addedByRole) ? (
                       <form action={removeTimeOff}>
                         <input type="hidden" name="id" value={t.id} />
-                        <Button
-                          type="submit"
+                        <SubmitButton
                           variant="ghost"
                           size="sm"
                           aria-label={`Remove time off ${days}`}
                         >
                           Remove
-                        </Button>
+                        </SubmitButton>
                       </form>
                     ) : (
                       <span className="shrink-0 text-xs text-ink-2">

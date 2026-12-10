@@ -7,6 +7,7 @@ import { buttonVariants } from "@/ui/button";
 import { getPublicBusiness } from "@/features/business/queries";
 import Link from "next/link";
 import { redirectIfMoved } from "@/features/business/moved";
+import { LinkPending } from "@/ui/link-pending";
 
 type Props = PageProps<"/[business]">;
 
@@ -103,6 +104,7 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
                     className={buttonVariants({ size: "sm" })}
                     aria-label={`Book ${s.name}`}
                   >
+                    <LinkPending />
                     Book
                   </Link>
                 </span>

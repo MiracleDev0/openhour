@@ -7,6 +7,7 @@ import {
   lagosDate,
   onboardedOwner,
   uniqueSuffix,
+  mainNav,
 } from "./helpers";
 
 test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
@@ -62,7 +63,7 @@ test("an owner invites a staff member, who joins and sees only their day", async
   await expect(kemi).toHaveURL(new RegExp(`${kemiLink}$`));
   await button(kemi, `Join ${businessName}`).click();
   await expect(kemi).toHaveURL(/\/dashboard$/);
-  const nav = kemi.getByRole("navigation", { name: "Main" });
+  const nav = await mainNav(kemi);
   await expect(nav.getByRole("link")).toHaveText([
     /^Today/,
     /^Calendar/,
@@ -176,7 +177,7 @@ test("the owner makes someone a manager, who runs the team but not the business"
 
   // Kemi now sees the team and customers, but not services or settings.
   await kemi.goto("/dashboard");
-  const nav = kemi.getByRole("navigation", { name: "Main" });
+  const nav = await mainNav(kemi);
   await expect(nav.getByRole("link")).toHaveText([
     /^Today/,
     /^Calendar/,
@@ -184,8 +185,8 @@ test("the owner makes someone a manager, who runs the team but not the business"
     /^Customers/,
     /^Staff and hours/,
   ]);
-  // Under the business name on a phone, at the foot of the side menu on a
-  // wide screen: one of the two shows at every size.
+  // Who is signed in shows under the pages, in the open menu on a phone and
+  // at the foot of the side rail on a wide screen.
   await expect(
     kemi.getByText(/Kemi Adeyemi · Manager/).filter({ visible: true }),
   ).toHaveCount(1);
@@ -262,7 +263,7 @@ test("the owner makes someone a manager, who runs the team but not the business"
   ).toBeVisible();
   await kemi.goto("/dashboard/staff");
   await expect(kemi).toHaveURL(/\/dashboard$/);
-  await expect(nav.getByRole("link")).toHaveCount(3);
+  await expect((await mainNav(kemi)).getByRole("link")).toHaveCount(3);
   await context.close();
 });
 

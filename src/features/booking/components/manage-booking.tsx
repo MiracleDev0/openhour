@@ -53,7 +53,7 @@ export function CancelMyBooking({
           type="submit"
           variant="destructive"
           size="lg"
-          disabled={pending}
+          pending={pending}
           aria-busy={pending || undefined}
         >
           {pending ? "Cancelling…" : "Yes, cancel it"}

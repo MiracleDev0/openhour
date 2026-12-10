@@ -1,6 +1,6 @@
 import { baseURL } from "@/server/auth";
 import { emailsEnabled } from "@/server/jobs/client";
-import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { CopyButton } from "@/ui/copy-button";
 import type { Role } from "@/core/permissions";
 import {
@@ -57,9 +57,9 @@ export async function StaffAccess({
                 name="role"
                 value={person.role === "manager" ? "staff" : "manager"}
               />
-              <Button type="submit" variant="secondary" size="sm">
+              <SubmitButton variant="secondary" size="sm">
                 {person.role === "manager" ? "Make staff" : "Make manager"}
-              </Button>
+              </SubmitButton>
             </form>
             <RemoveAccessButton
               action={removeAccess}
@@ -107,9 +107,7 @@ export async function StaffAccess({
             />
             <form action={cancelInvite}>
               <input type="hidden" name="token" value={invite.token} />
-              <Button type="submit" variant="ghost">
-                Cancel invite
-              </Button>
+              <SubmitButton variant="ghost">Cancel invite</SubmitButton>
             </form>
           </div>
         </div>

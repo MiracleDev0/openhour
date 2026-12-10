@@ -4,6 +4,7 @@ import { formatInstant } from "@/core/time";
 import type { CoverStep } from "@/features/team/cover";
 import { liftSuspension } from "@/features/team/suspend-actions";
 import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { Field, Input } from "@/ui/input";
 
 /**
@@ -108,9 +109,9 @@ export function SuspensionStatus({
       {canLift ? (
         <form action={liftSuspension} className="mt-4">
           <input type="hidden" name="staffId" value={staffId} />
-          <Button type="submit" variant="secondary" size="sm">
+          <SubmitButton variant="secondary" size="sm">
             {started ? "Lift suspension" : "Cancel suspension"}
-          </Button>
+          </SubmitButton>
         </form>
       ) : (
         <p className="mt-4 text-sm text-ink-2">

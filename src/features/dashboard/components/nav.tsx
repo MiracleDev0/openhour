@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
+import { LinkPending } from "@/ui/link-pending";
+import { useCloseMenuOnNavigate } from "./mobile-menu";
 
 export type NavItem = { href: string; label: string; shortcut?: string };
 
 /** Main navigation; marks the current page for screen readers too. */
 export function DashboardNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  useCloseMenuOnNavigate(pathname);
   return (
     <nav aria-label="Main">
-      <ul className="flex flex-wrap gap-1 lg:flex-col">
+      <ul className="flex flex-col gap-1">
         {items.map((item) => {
           const current =
             item.href === "/dashboard"
@@ -29,6 +32,7 @@ export function DashboardNav({ items }: { items: NavItem[] }) {
                 )}
               >
                 {item.label}
+                <LinkPending className="ml-2" />
                 {item.shortcut ? (
                   <kbd
                     aria-hidden

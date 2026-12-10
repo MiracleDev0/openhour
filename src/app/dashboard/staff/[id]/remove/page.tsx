@@ -17,7 +17,7 @@ import { planCover } from "@/features/team/cover";
 import { hasBookings } from "@/features/team/queries";
 import { deleteStaff, removeFromTeam } from "@/features/team/remove-actions";
 import { requirePermissionPage } from "@/server/authz";
-import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 
 export const metadata: Metadata = { title: "Remove from team" };
 
@@ -48,9 +48,9 @@ async function Review({ params }: PageProps<"/dashboard/staff/[id]/remove">) {
         />
         <form action={deleteStaff}>
           <input type="hidden" name="staffId" value={id} />
-          <Button type="submit" variant="destructive">
+          <SubmitButton variant="destructive" pendingLabel="Deleting…">
             Delete {name}
-          </Button>
+          </SubmitButton>
         </form>
       </>
     );
@@ -82,9 +82,9 @@ async function Review({ params }: PageProps<"/dashboard/staff/[id]/remove">) {
       </section>
       <form action={removeFromTeam} className="mt-8">
         <input type="hidden" name="staffId" value={id} />
-        <Button type="submit" variant="destructive">
+        <SubmitButton variant="destructive" pendingLabel="Removing…">
           Remove {name}
-        </Button>
+        </SubmitButton>
       </form>
     </>
   );
