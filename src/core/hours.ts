@@ -104,36 +104,48 @@ export function fromRules(
   return hours;
 }
 
-/**
- * Plain summary, grouping consecutive days with the same hours:
- * "Mon–Fri 09:00–18:00 · Sat 10:00–16:00 · Sun closed".
- */
-export function summarizeHours(hours: WeeklyHours): string {
+/** Consecutive days that share the same hours, e.g. Mon–Fri 09:00–18:00. */
+export type HoursGroup = {
+  /** "Mon–Fri", or "Sat" for a single day. */
+  days: string;
+  /** "09:00–18:00", "09:00–12:00, 13:00–17:00", or null when closed. */
+  times: string | null;
+};
+
+/** The week as groups of consecutive days with the same hours. */
+export function groupHours(hours: WeeklyHours): HoursGroup[] {
   const key = (d: Weekday) =>
     hours[d].length === 0
-      ? "closed"
+      ? null
       : [...hours[d]]
           .sort((a, b) => a.start - b.start)
           .map((r) => `${formatTime(r.start)}–${formatTime(r.end)}`)
           .join(", ");
 
-  const groups: { from: Weekday; to: Weekday; text: string }[] = [];
+  const groups: { from: Weekday; to: Weekday; times: string | null }[] = [];
   for (const d of WEEKDAYS) {
-    const text = key(d);
+    const times = key(d);
     const last = groups.at(-1);
-    if (last && last.text === text && last.to === d - 1) last.to = d;
-    else groups.push({ from: d, to: d, text });
+    if (last && last.times === times && last.to === d - 1) last.to = d;
+    else groups.push({ from: d, to: d, times });
   }
-  if (groups.length === 1 && groups[0].text === "closed")
-    return "Closed every day";
-  return groups
-    .map((g) => {
-      const days =
-        g.from === g.to
-          ? WEEKDAY_NAMES[g.from].short
-          : `${WEEKDAY_NAMES[g.from].short}–${WEEKDAY_NAMES[g.to].short}`;
-      return `${days} ${g.text}`;
-    })
+  return groups.map((g) => ({
+    days:
+      g.from === g.to
+        ? WEEKDAY_NAMES[g.from].short
+        : `${WEEKDAY_NAMES[g.from].short}–${WEEKDAY_NAMES[g.to].short}`,
+    times: g.times,
+  }));
+}
+
+/**
+ * Plain one-line summary, for tight spots like a list row:
+ * "Mon–Fri 09:00–18:00 · Sat 10:00–16:00 · Sun closed".
+ */
+export function summarizeHours(hours: WeeklyHours): string {
+  if (!isOpenAnyDay(hours)) return "Closed every day";
+  return groupHours(hours)
+    .map((g) => `${g.days} ${g.times ?? "closed"}`)
     .join(" · ");
 }
 

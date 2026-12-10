@@ -64,9 +64,11 @@ test("a new owner goes from sign-up to a bookable page", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
   const main = page.getByRole("main");
   await expect(main.getByText("No bookings today.")).toBeVisible();
-  await expect(
-    main.getByText("Mon–Sat 09:00–18:00 · Sun closed"),
-  ).toBeVisible();
+  await expect(main.getByRole("definition")).toHaveText([
+    "09:00–18:00",
+    "Closed",
+  ]);
+  await expect(main.getByRole("term")).toHaveText(["Mon–Sat", "Sun"]);
   await expect(main.getByText("Silk press")).toBeVisible();
   await expect(main.getByText("Finish setting up")).toHaveCount(0);
   await expectAccessible(page);

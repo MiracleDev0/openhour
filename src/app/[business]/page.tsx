@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { summarizeHours } from "@/core/hours";
+import { HoursList } from "@/features/business/components/hours-list";
 import { formatNaira } from "@/core/money";
 import { buttonVariants } from "@/ui/button";
 import { getPublicBusiness } from "@/features/business/queries";
@@ -59,12 +59,15 @@ async function BusinessPage({ params }: Pick<Props, "params">) {
             </a>
           </p>
         ) : null}
-        <p className="mt-4 text-sm text-ink-2">
-          {summarizeHours(business.openingHours)}
-          <span className="block text-xs">
+        <section aria-labelledby="hours-title" className="mt-5">
+          <h2 id="hours-title" className="text-xs font-medium text-ink-2">
+            Opening hours
+          </h2>
+          <HoursList hours={business.openingHours} className="mt-2" />
+          <p className="mt-2 text-xs text-ink-2">
             Times in {business.timezone.replaceAll("_", " ")}
-          </span>
-        </p>
+          </p>
+        </section>
       </header>
 
       <section aria-labelledby="services-title" className="py-8">

@@ -4,6 +4,7 @@ import {
   fromRules,
   isOpenAnyDay,
   mergeRanges,
+  groupHours,
   summarizeHours,
   toRules,
   unionHours,
@@ -119,6 +120,19 @@ describe("summarizeHours", () => {
     expect(summarizeHours(hours)).toBe(
       "Mon 09:00–18:00 · Tue closed · Wed 09:00–18:00 · Thu–Sun closed",
     );
+  });
+
+  it("gives the groups for a two-column list, closed days with no times", () => {
+    const hours = defaultWeeklyHours();
+    hours[6] = [
+      { start: 600, end: 720 },
+      { start: 780, end: 960 },
+    ];
+    expect(groupHours(hours)).toEqual([
+      { days: "Mon–Fri", times: "09:00–18:00" },
+      { days: "Sat", times: "10:00–12:00, 13:00–16:00" },
+      { days: "Sun", times: null },
+    ]);
   });
 
   it("says when a business is never open", () => {
