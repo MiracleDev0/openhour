@@ -3,7 +3,8 @@ import Link from "next/link";
 import { can } from "@/core/permissions";
 import { Suspense } from "react";
 import { diaryRange, minutesOnDay } from "@/core/diary";
-import { summarizeHours, type Weekday } from "@/core/hours";
+import { type Weekday } from "@/core/hours";
+import { HoursList } from "@/features/business/components/hours-list";
 import { formatNaira } from "@/core/money";
 import {
   addDays,
@@ -287,7 +288,7 @@ async function Day({ searchParams }: Pick<Props, "searchParams">) {
           <h3 className="text-xs font-medium text-ink-2">
             {me ? "Your hours" : "Opening hours"}
           </h3>
-          <p className="mt-2 text-sm">{summarizeHours(hours)}</p>
+          <HoursList hours={hours} className="mt-2" />
         </div>
         <div>
           <h3 className="text-xs font-medium text-ink-2">Services</h3>
