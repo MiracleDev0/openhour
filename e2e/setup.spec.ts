@@ -6,6 +6,7 @@ import {
   heading,
   lagosDate,
   onboardedOwner,
+  mainNav,
 } from "./helpers";
 
 test.skip(!process.env.DATABASE_URL, "DATABASE_URL is not set");
@@ -17,7 +18,6 @@ test("an owner manages services, staff, hours, time off and rules", async ({
   // slow connection.
   test.slow();
   const { slug } = await onboardedOwner(page);
-  const nav = page.getByRole("navigation", { name: "Main" });
 
   // ── Services ──
   await page.goto("/dashboard/services");
@@ -55,7 +55,11 @@ test("an owner manages services, staff, hours, time off and rules", async ({
   );
 
   // ── Staff ──
-  await nav.getByRole("link", { name: "Staff and hours" }).click();
+  await (
+    await mainNav(page)
+  )
+    .getByRole("link", { name: "Staff and hours" })
+    .click();
   await expect(heading(page, "Staff and hours")).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("link", { name: "Add a staff member" }).click();
@@ -87,7 +91,7 @@ test("an owner manages services, staff, hours, time off and rules", async ({
   );
 
   // ── Settings ──
-  await nav.getByRole("link", { name: "Settings" }).click();
+  await (await mainNav(page)).getByRole("link", { name: "Settings" }).click();
   await expect(heading(page, "Settings")).toBeVisible();
   await expectAccessible(page);
   await field(page, "When can customers cancel for free?").selectOption("48");

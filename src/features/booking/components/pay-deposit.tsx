@@ -21,7 +21,7 @@ export function PayDeposit({
         type="submit"
         size="lg"
         className="w-full"
-        disabled={pending}
+        pending={pending}
         aria-busy={pending}
       >
         {pending ? "Opening payment…" : label}

@@ -52,7 +52,7 @@ export function SignInForm({ children }: { children?: ReactNode }) {
         type="submit"
         className="w-full"
         size="lg"
-        disabled={pending}
+        pending={pending}
         aria-busy={pending}
       >
         {pending ? "Signing in…" : "Sign in"}

@@ -121,7 +121,7 @@ export function CancelBooking({
           type="submit"
           variant="destructive"
           size="sm"
-          disabled={pending}
+          pending={pending}
           aria-busy={pending || undefined}
         >
           {pending ? "Cancelling…" : "Cancel booking"}

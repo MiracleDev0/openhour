@@ -8,7 +8,8 @@ import { AcceptInviteForm } from "@/features/team/components/accept-invite";
 import { inviteProblem, sameEmail } from "@/features/team/invite-status";
 import { getInvite } from "@/features/team/queries";
 import { getBusinessContext } from "@/server/authz";
-import { Button, buttonVariants } from "@/ui/button";
+import { buttonVariants } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { Wordmark } from "@/ui/wordmark";
 
 export const metadata: Metadata = {
@@ -122,9 +123,13 @@ async function Invite({ params }: { params: Promise<{ token: string }> }) {
         </p>
         <form action={signOut} className="mt-6">
           <input type="hidden" name="next" value={here} />
-          <Button type="submit" size="lg" className="w-full">
+          <SubmitButton
+            pendingLabel="Signing out…"
+            size="lg"
+            className="w-full"
+          >
             Sign out and switch account
-          </Button>
+          </SubmitButton>
         </form>
       </>
     );

@@ -121,7 +121,7 @@ export function TimeOffForm({
           type="submit"
           variant="secondary"
           className="w-full sm:w-auto"
-          disabled={pending}
+          pending={pending}
           aria-busy={pending}
         >
           {pending

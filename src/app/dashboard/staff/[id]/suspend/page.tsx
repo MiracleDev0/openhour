@@ -20,7 +20,7 @@ import {
 import { planCover } from "@/features/team/cover";
 import { suspendStaff } from "@/features/team/suspend-actions";
 import { requirePermissionPage } from "@/server/authz";
-import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { Field, Input } from "@/ui/input";
 
 export const metadata: Metadata = { title: "Suspend" };
@@ -101,9 +101,9 @@ async function Review({
           )}
         </Field>
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" variant="destructive">
+          <SubmitButton pendingLabel="Suspending…" variant="destructive">
             Suspend {person.displayName}
-          </Button>
+          </SubmitButton>
         </div>
       </form>
     </>

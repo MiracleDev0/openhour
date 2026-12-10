@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { DEMO_BUSINESSES } from "@/features/demo/data";
 import { openDemoDashboard } from "@/features/demo/actions";
 import { DemoUnavailable } from "@/features/demo/components/demo-unavailable";
-import { Button, buttonVariants } from "@/ui/button";
+import { buttonVariants } from "@/ui/button";
+import { LinkPending } from "@/ui/link-pending";
+import { SubmitButton } from "@/ui/submit-button";
 import { StatusTag } from "@/ui/status";
 import { Wordmark } from "@/ui/wordmark";
 
@@ -128,12 +130,17 @@ export default function Home() {
                   href={`/${b.slug}`}
                   className={buttonVariants({ size: "sm" })}
                 >
+                  <LinkPending />
                   Book as a customer
                 </Link>
                 <form action={openDemoDashboard.bind(null, b.slug)}>
-                  <Button type="submit" variant="secondary" size="sm">
+                  <SubmitButton
+                    variant="secondary"
+                    size="sm"
+                    pendingLabel="Opening…"
+                  >
                     Open the dashboard
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             </li>

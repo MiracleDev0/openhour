@@ -6,7 +6,7 @@ import { formatInstant } from "@/core/time";
 import { signOut } from "@/features/auth/actions";
 import { getBusinessSettings } from "@/features/business/queries";
 import { getBusinessContext, isPaused } from "@/server/authz";
-import { Button } from "@/ui/button";
+import { SubmitButton } from "@/ui/submit-button";
 import { Wordmark } from "@/ui/wordmark";
 
 export const metadata: Metadata = {
@@ -36,9 +36,14 @@ async function Paused() {
         mistake, speak to the owner.
       </p>
       <form action={signOut} className="mt-6">
-        <Button type="submit" size="lg" variant="secondary" className="w-full">
+        <SubmitButton
+          pendingLabel="Signing out…"
+          size="lg"
+          variant="secondary"
+          className="w-full"
+        >
           Sign out
-        </Button>
+        </SubmitButton>
       </form>
     </>
   );

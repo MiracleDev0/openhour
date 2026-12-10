@@ -105,3 +105,17 @@ export async function fillDetails(page: Page, name: string) {
   );
   await field(page, "Phone").fill("0803 123 4567");
 }
+
+/**
+ * The dashboard's main menu. Below wide screens it sits behind the Menu
+ * button, so this opens it first there.
+ */
+export async function mainNav(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) < 1024) {
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Close", exact: true }),
+    ).toHaveAttribute("aria-expanded", "true");
+  }
+  return page.getByRole("navigation", { name: "Main" });
+}

@@ -82,7 +82,8 @@ export function HoursForm({
           type="submit"
           size="lg"
           className="w-full sm:w-auto"
-          disabled={pending || problems.length > 0 || nothingOpen}
+          pending={pending}
+          disabled={problems.length > 0 || nothingOpen}
           aria-busy={pending}
         >
           {pending ? "Saving…" : submitLabel}

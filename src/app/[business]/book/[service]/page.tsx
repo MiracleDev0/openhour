@@ -22,6 +22,7 @@ import {
 import { LiveTimes } from "@/features/realtime/live-times";
 import { cn } from "@/lib/cn";
 import { redirectIfMoved } from "@/features/business/moved";
+import { LinkPending } from "@/ui/link-pending";
 
 export const metadata: Metadata = {
   title: "Pick a time",
@@ -286,8 +287,9 @@ async function PickTime({ params, searchParams }: Props) {
                       <Link
                         href={`${base}/details?${p}`}
                         aria-label={`${time}${staffChoice === "any" ? "" : ` with ${staffName(staffChoice)}`}`}
-                        className="flex h-11 items-center justify-center rounded-sm border border-rule bg-surface text-base tabular transition-colors duration-150 hover:border-ink sm:h-10 sm:text-sm"
+                        className="flex h-11 items-center justify-center gap-2 rounded-sm border border-rule bg-surface text-base tabular transition-colors duration-150 hover:border-ink sm:h-10 sm:text-sm"
                       >
+                        <LinkPending />
                         {time}
                       </Link>
                     </li>
