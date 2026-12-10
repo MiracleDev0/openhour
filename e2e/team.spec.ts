@@ -266,9 +266,18 @@ test("the owner makes someone a manager, who runs the team but not the business"
   await context.close();
 });
 
+/** The next day a new business is open (Monday to Saturday), from tomorrow. */
+function nextWorkingDay() {
+  const tomorrow = lagosDate(1);
+  const sunday = new Date(`${tomorrow}T12:00:00Z`).getUTCDay() === 0;
+  return sunday ? lagosDate(2) : tomorrow;
+}
+
 /**
  * As a new owner (Ada): add Tunde, who does every service on the same hours,
- * and book a walk-in with him at the last time offered.
+ * and book a walk-in with him on the next working day. Not today: the desk
+ * also offers a time that has just started, which no longer counts as
+ * upcoming, so a test run at that moment would have nothing to move.
  */
 async function tundeWithABooking(page: Page) {
   const { slug } = await onboardedOwner(page);
@@ -279,14 +288,18 @@ async function tundeWithABooking(page: Page) {
   await expect(heading(page, "Tunde")).toBeVisible();
   const tundePage = page.url();
 
-  // A walk-in booked with Tunde, at the last time offered.
+  // A walk-in booked with Tunde, at the first time on the next working day.
   await page.goto("/dashboard/new");
   await page.getByRole("link", { name: /^Silk press/ }).click();
   await page.getByRole("link", { name: "Tunde" }).click();
+  await expect(page).toHaveURL(/staff=/);
+  const onDay = new URL(page.url());
+  onDay.searchParams.set("date", nextWorkingDay());
+  await page.goto(onDay.toString());
   const times = page.getByRole("radio", { name: /^\d{2}:\d{2}$/ });
   await expect(times.first()).toBeVisible();
-  const label = (await times.last().locator("..").textContent())!.trim();
-  await page.locator("label").filter({ hasText: label }).last().click();
+  const label = (await times.first().locator("..").textContent())!.trim();
+  await page.locator("label").filter({ hasText: label }).first().click();
   await field(page, "Their name").fill("Bisi Ojo");
   await field(page, "Phone").fill("0803 555 0101");
   await button(page, "Add booking").click();
