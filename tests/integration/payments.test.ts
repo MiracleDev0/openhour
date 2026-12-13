@@ -355,6 +355,39 @@ describe.skipIf(!db)("deposits against a real database", () => {
     expect(ps.calls.refunds).toEqual([]);
   });
 
+  it("confirms a late payment when the only thing in the way is a hold that ran out", async () => {
+    const start = freshDay()(10);
+    const ps = fakePaystack();
+    const late = await heldBooking(start);
+    await expire(late.bookingId);
+    // Someone else held the time and didn't pay, and their timer hasn't fired.
+    const rival = await heldBooking(start, -1);
+    ps.pay(late.reference);
+
+    expect(await settlePayment(db!, ps.client, late.reference, "webhook")).toBe(
+      "confirmed",
+    );
+    expect(await statusOf(late.bookingId)).toBe("confirmed");
+    expect(await statusOf(rival.bookingId)).toBe("expired");
+    expect(await eventsOf(rival.bookingId)).toContain("expired");
+    expect(ps.calls.refunds).toEqual([]);
+  });
+
+  it("refunds a late payment while someone else's hold is still running", async () => {
+    const start = freshDay()(10);
+    const ps = fakePaystack();
+    const late = await heldBooking(start);
+    await expire(late.bookingId);
+    const rival = await heldBooking(start);
+    ps.pay(late.reference);
+
+    expect(await settlePayment(db!, ps.client, late.reference, "webhook")).toBe(
+      "refunded",
+    );
+    expect(await statusOf(late.bookingId)).toBe("expired");
+    expect(await statusOf(rival.bookingId)).toBe("held");
+  });
+
   it("refunds a late payment when someone else took the time", async () => {
     const at = freshDay();
     const ps = fakePaystack();

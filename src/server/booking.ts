@@ -62,7 +62,7 @@ function pgCode(error: unknown): { code?: string; constraint?: string } {
 }
 
 /** Holds whose time ran out stop blocking the slot, even if the timer is late (plan §7.2). */
-async function expireLapsedHolds(
+export async function expireLapsedHolds(
   tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
   staffId: string,
   now: Date,
