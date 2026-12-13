@@ -7,6 +7,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { transition } from "@/core/booking-state";
+import { expireLapsedHolds } from "./booking";
 import type { Database } from "./db";
 import { booking, bookingEvent, payment, webhookEvent } from "./db/schema";
 import { emit } from "./jobs/client";
@@ -156,7 +157,11 @@ export async function settlePayment(
     if (!claimed) return "already" as const;
 
     const [b] = await tx
-      .select({ id: booking.id, status: booking.status })
+      .select({
+        id: booking.id,
+        status: booking.status,
+        staffId: booking.staffId,
+      })
       .from(booking)
       .where(eq(booking.id, claimed.bookingId))
       .for("update");
@@ -169,9 +174,10 @@ export async function settlePayment(
     if (b.status === "expired") {
       try {
         // A savepoint: if the time was taken, only this part rolls back.
-        await tx.transaction((sp) =>
-          move(sp, b.id, "confirm_late", "paid_late", data),
-        );
+        await tx.transaction(async (sp) => {
+          await expireLapsedHolds(sp, b.staffId, new Date());
+          await move(sp, b.id, "confirm_late", "paid_late", data);
+        });
         return "confirmed" as const;
       } catch (error) {
         if (pgCode(error) !== "23P01") throw error;
