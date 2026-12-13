@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   bookSlot,
   expireHoldIfStillHeld,
+  reassignBooking,
+  rescheduleBooking,
   type BookSlotInput,
 } from "@/server/booking";
 import type { Database } from "@/server/db";
@@ -192,6 +194,108 @@ describe.skipIf(!db)("booking against a real database", () => {
       ok: false,
       reason: "taken",
     });
+  });
+
+  it("moves a booking into a slot whose hold ran out, before the timer fires", async () => {
+    const start = at(8);
+    const held = await bookSlot(
+      db!,
+      attempt({
+        start,
+        staffId: bola,
+        status: "held",
+        holdExpiresAt: new Date(Date.now() - 60_000),
+      }),
+    );
+    const moving = await bookSlot(
+      db!,
+      attempt({ start: at(12), staffId: bola }),
+    );
+    if (!held.ok || !moving.ok) throw new Error("couldn't book");
+    // Booking clears lapsed holds too, so put this one back as it was.
+    await db!
+      .update(booking)
+      .set({ status: "held" })
+      .where(eq(booking.id, held.bookingId));
+
+    expect(
+      await rescheduleBooking(db!, {
+        bookingId: moving.bookingId,
+        businessId,
+        start,
+        actor: { type: "customer" },
+      }),
+    ).toEqual({ ok: true });
+
+    const [old] = await db!
+      .select({ status: booking.status })
+      .from(booking)
+      .where(eq(booking.id, held.bookingId));
+    expect(old.status).toBe("expired");
+  });
+
+  it("hands a booking to a colleague whose hold ran out, before the timer fires", async () => {
+    const start = at(5);
+    const moving = await bookSlot(db!, attempt({ start }));
+    const held = await bookSlot(
+      db!,
+      attempt({
+        start,
+        staffId: bola,
+        status: "held",
+        holdExpiresAt: new Date(Date.now() - 60_000),
+      }),
+    );
+    if (!held.ok || !moving.ok) throw new Error("couldn't book");
+
+    expect(
+      await reassignBooking(db!, {
+        bookingId: moving.bookingId,
+        businessId,
+        toStaffId: bola,
+        actor: { type: "owner", id: "race-test" },
+      }),
+    ).toEqual({ ok: true });
+
+    const [old] = await db!
+      .select({ status: booking.status })
+      .from(booking)
+      .where(eq(booking.id, held.bookingId));
+    expect(old.status).toBe("expired");
+  });
+
+  it("doesn't move a booking into a slot whose hold is still running", async () => {
+    const start = at(3);
+    const moving = await bookSlot(db!, attempt({ start }));
+    const held = await bookSlot(
+      db!,
+      attempt({
+        start,
+        staffId: bola,
+        status: "held",
+        holdExpiresAt: new Date(Date.now() + 10 * 60_000),
+      }),
+    );
+    const other = await bookSlot(db!, attempt({ start: at(1), staffId: bola }));
+    if (!held.ok || !moving.ok || !other.ok) throw new Error("couldn't book");
+
+    const taken = { ok: false, reason: "taken" };
+    expect(
+      await reassignBooking(db!, {
+        bookingId: moving.bookingId,
+        businessId,
+        toStaffId: bola,
+        actor: { type: "owner", id: "race-test" },
+      }),
+    ).toEqual(taken);
+    expect(
+      await rescheduleBooking(db!, {
+        bookingId: other.bookingId,
+        businessId,
+        start,
+        actor: { type: "customer" },
+      }),
+    ).toEqual(taken);
   });
 
   it("doesn't count cancelled bookings", async () => {

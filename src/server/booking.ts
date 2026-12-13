@@ -467,6 +467,7 @@ export async function rescheduleBooking(
         const [b] = await tx
           .select({
             status: booking.status,
+            staffId: booking.staffId,
             startsAt: booking.startsAt,
             endsAt: booking.endsAt,
             bufferBeforeMin: service.bufferBeforeMin,
@@ -489,6 +490,7 @@ export async function rescheduleBooking(
           };
         if (b.startsAt.getTime() === input.start.getTime()) return { ok: true };
         was = { startsAt: b.startsAt, endsAt: b.endsAt };
+        await expireLapsedHolds(tx, b.staffId, new Date());
         const length = b.endsAt.getTime() - b.startsAt.getTime();
         const ends = new Date(input.start.getTime() + length);
         await tx
@@ -595,6 +597,7 @@ export async function reassignBooking(
             ),
           );
         if (!to) return { ok: false, reason: "not_allowed" };
+        await expireLapsedHolds(tx, input.toStaffId, new Date());
         await tx
           .update(booking)
           .set({ staffId: input.toStaffId })
